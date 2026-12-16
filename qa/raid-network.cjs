@@ -8,7 +8,7 @@ function join(code=''){
  const w=new WebSocket('ws://127.0.0.1:'+server.address().port+'/ws')
  clients.push(w)
  const send=m=>w.send(JSON.stringify(m))
- w.on('open',()=>send({t:'join',version:8,hero:i,weapon:i,name:'trial'+i,code,map:0,long:true}))
+ w.on('open',()=>send({t:'join',version:10,hero:i,weapon:i,name:'trial'+i,code,map:0,long:true}))
  w.on('message',raw=>{
   const m=JSON.parse(raw)
   assert.notEqual(m.t,'error')

@@ -1,7 +1,7 @@
 extends Node3D
 const Land=preload("res://land.gd")
 const Hud=preload("res://hud.gd")
-const ENDPOINT="wss://play.elycraft.ru:8443/native8"
+const ENDPOINT="wss://play.elycraft.ru:8443/native10"
 var paint=preload("res://paint.gd").new()
 var cam=Camera3D.new()
 var hud=Hud.new()
@@ -45,6 +45,7 @@ var aim_target=false
 var focus=true
 var people={}
 var mobs={}
+var course=[]
 var portals=[]
 var gems=[]
 var pair_until=0
@@ -145,6 +146,7 @@ func clear_world():
  people.clear()
  mobs.clear()
  gems.clear()
+ course.clear()
  portals.clear()
  mix_timer=0.0
  bank=0.0
@@ -185,6 +187,9 @@ func pose(actor,phase_time,speed,lift,lean,landing,aiming,slide,flight,twist,kic
  var yaw_angle=.23*sin(clock*1.55)*idle+.11*sin(phase_time)*speed-.54*lean
  var rot=Vector3(pitch_angle,yaw_angle,-lean*.64+.036*idle*cos(clock*2.2))
  head.rotation=head.rotation.lerp(rot,blend)
+ var charm=actor.get_node_or_null("charm")
+ if charm:
+  charm.rotation=head.rotation+Vector3(.11*speed*sin(phase_time*2.0)+.12*landing,.06*sin(clock*4),.056*sin(clock*3.9)+lean*.33)
  var kit=actor.get_node_or_null("kit")
  if kit:kit.rotation=head.rotation
  for suffix in ["L","R"]:
@@ -388,7 +393,7 @@ func _input(e):
   return
  if e.pressed and k==KEY_R:send({"t":"reroll"})
  if e.pressed and k>=KEY_F1 and k<=KEY_F3:send({"t":"vote","index":k-KEY_F1})
- var bit={KEY_B:256,KEY_CTRL:32,KEY_SHIFT:1,KEY_SPACE:2,KEY_Q:4,KEY_E:8,KEY_F:16}.get(k,0)
+ var bit={KEY_B:256,KEY_CTRL:32,KEY_SHIFT:1,KEY_SPACE:2,KEY_Q:4,KEY_E:8,KEY_G:512,KEY_F:16}.get(k,0)
  if bit:
   if e.pressed:held|=bit
   else:held&=~bit
@@ -439,6 +444,15 @@ func transmit():
   if args.has("--leap"):
    d=Vector2(.12,-.98)
    b=2 if (.42<state.time and state.time<.55) or (1.0<state.time and state.time<1.14) else (1 if 1.81<state.time and state.time<1.96 else 0)
+  if args.has("--race") and state.baton:
+   var route=state.baton
+   d=Vector2.ZERO
+   b=0
+   if route.index<4 and (state.players.size()==1 or me.id==route.index+1):
+    var pad=route.pads[int(route.index)]
+    d=Vector2(pad.x-me.x,pad.z-me.z).normalized()
+   if route.wins>0:
+    b=16 if me.id==1 else (512 if me.beacon else 0)
   if args.has("--auto") and me.offer.size():send({"t":"pick","index":0})
  var dir=-cam.global_basis.z
  if phase=="play" and not me.is_empty() and people.has(me.id):
@@ -467,7 +481,7 @@ func dial(code):
  phase="dial"
  var username=hud.nickname.text.strip_edges()
  if username=="":username="Странник"
- pending={"t":"join","version":8,"endless":endless,"long":expedition,"tier":tier,"build":career.loadout(hero,weapon),"name":username,"hero":hero,"weapon":weapon,"code":code,"map":mapid}
+ pending={"t":"join","version":10,"endless":endless,"long":expedition,"tier":tier,"build":career.loadout(hero,weapon),"name":username,"hero":hero,"weapon":weapon,"code":code,"map":mapid}
  handshake()
 
 func handshake():
@@ -697,6 +711,28 @@ func sparks(pos,c,count):
 
 func event(f):
  match f[0]:
+  "rally":
+   var a=world.point(f[3],f[4],1.0)
+   var b=world.point(f[5],f[6],1.0)
+   beam(a,b,"ff78db",.28,.32)
+   wave(b,3.3,"87fffa",.41)
+   sparks(b,"fff987",14)
+   if people.has(f[1]):people[f[1]].position=b-Vector3.UP
+   if me.id in [f[1],f[2]]:hud.flash("ПОДМОГА    /    ЩИТ",1.1)
+   if qa:print("RALLY ",f[1]," ",f[2])
+  "baton":
+   var spot=world.point(f[3],f[4],.9)
+   wave(spot,5,"ff5ef7",.49)
+   sparks(spot,"ffbd26",17)
+   beep(412+int(f[2])*86,.38)
+   hud.flash("ЭСТАФЕТА    /    +40 ЗОЛОТА    •    ЗАМЕНА    •    ЯРОСТЬ" if f[2]==4 else "ФАКЕЛ   %d / 4    •    СЛЕДУЮЩИЙ!"%f[2],1.65)
+   if qa:print("BATON ",f[2])
+  "resetRoute":hud.flash("Время вышло    /    Вернитесь к первому факелу",1.8)
+  "crack":
+   var center=world.point(f[1],f[2],1.5)
+   wave(center,4.5,"66ffff",.43)
+   sparks(center,"ffce52",12)
+   hud.flash("БРОНЯ РАЗБИТА    /    3 с заморозки")
   "mix":
    var k=int(f[1])
    var v=world.point(f[2],f[3],1.05)
@@ -855,8 +891,15 @@ func objective(a):
   piece(o,"box","7e3727",Vector3(0,.45,0),Vector3(1.54,.86,1))
   piece(o,"box","de6a28",Vector3(0,.96,0),Vector3(1.61,.36,1.07))
   for x in [-.56,.56]:piece(o,"box","ffca46",Vector3(x,.59,0),Vector3(.151,1.2,1.12))
-  piece(o,"box","fff699",Vector3(0,.78,0),Vector3(.31,.41,1.17),true)
-  piece(o,"box","ffdb53",Vector3(0,2.42,0),Vector3.ONE*.48,true).rotation.z=.785
+  for y in [.13,.65]:
+   piece(o,"box","343450",Vector3(0,y,0),Vector3(1.59,.086,1.065))
+  piece(o,"box","fff699",Vector3(0,.78,0),Vector3(.38,.47,1.17),true)
+  piece(o,"box","343450",Vector3(0,.78,0),Vector3(.18,.18,1.19)).rotation.z=.785
+  for side in [-1,1]:
+   piece(o,"box","ffca46",Vector3(side*.33,1.14,0),Vector3(.061,.087,1.02))
+  var token=piece(o,"box","ffdb53",Vector3(0,2.42,0),Vector3.ONE*.48,true)
+  token.rotation.z=.785
+  token.name="Token"
   halo(o,Vector3.ZERO,2.3,"ffcf45")
  elif a[0]==3:
   var k=int(a[5])
@@ -910,6 +953,26 @@ func make_gate(g):
   piece(rotor,"box","ffb92d" if j%2==0 else "fff8d1",pos,Vector3(.29,.29,.3),true).rotation.z=a+PI*.25
  return ring
 
+func torch():
+ var base=Node3D.new()
+ arena.add_child(base)
+ halo(base,Vector3.UP*.35,3.6,"ff70d3",.2)
+ halo(base,Vector3.UP*.28,3.1,"fff3a0",.086)
+ for j in [-1,1]:
+  var pos=Vector3(3.25*j,0,0)
+  for i in range(4):
+   piece(base,"stump","343450" if i%2==0 else "54416a",pos+Vector3.UP*(.55+i),Vector3(1.04,1,1.04))
+   piece(base,"drum","ffb727",pos+Vector3.UP*(1+i),Vector3(.96,.13,.96))
+  piece(base,"isle","f03e92",pos+Vector3.UP*4.31,Vector3(1.38,.63,1.38),true)
+  piece(base,"shard","ffd633",pos+Vector3.UP*5.17,Vector3(.99,1.66,.99),true)
+  piece(base,"box","fee593",pos+Vector3.UP*2.68,Vector3(.26,.36,1.01),true).rotation.z=PI*.25
+ var jewel=piece(base,"box","ff48b2",Vector3.UP*3.1,Vector3.ONE*1.14,true)
+ jewel.name="Jewel"
+ jewel.rotation.z=PI*.25
+ piece(jewel,"box","fffab1",Vector3.ZERO,Vector3(.59,.59,1.05),true)
+ piece(jewel,"box","fffab1",Vector3.ZERO,Vector3(1.05,.59,.59),true)
+ return base
+
 func sync_actors():
  var visible_people={}
  for p in state.players:
@@ -954,10 +1017,23 @@ func sync_actors():
    actor.position=world.point(e[2],e[3])
    paint.dress(actor,false)
    mobs[id]=actor
-   if e[11]:halo(actor,Vector3.UP*2.1,1.05,"ffbd16",.15)
+   if e[11]:
+    halo(actor,Vector3.UP*2.1,1.05,"ffbd16",.15)
+    var armor=Node3D.new()
+    actor.add_child(armor)
+    armor.name="Armor"
+    for j in range(3):
+     var part=piece(armor,"box","51f3f7",Vector3(sin(j*TAU/3)*1.17,.81,cos(j*TAU/3)*1.17),Vector3(.78,1.03,.12),true)
+     part.rotation.y=j*TAU/3
+     piece(part,"box","1b3563",Vector3.ZERO,Vector3(.76,.8,1.1),true)
+     piece(part,"box","fff598",Vector3.ZERO,Vector3(.43,.33,1.27),true).rotation.z=.785
    halo(actor,Vector3.UP*.45,.78,"8affff",.12).name="Frost"
    if k==1:piece(actor,"box","ff2438",Vector3(0,.11,3.6),Vector3(.36,.095,7.1),true).name="Charge"
   var o=mobs[id]
+  if e[11]:
+   var armor=o.get_node("Armor")
+   armor.rotation.y=clock*2.8
+   for j in range(3):armor.get_child(j).visible=j<e[13]
   paint.flash(o,e[6]>0 and options[5]>0)
   o.get_node("Frost").visible=bool(e[10])
   o.scale=Vector3.ONE*(1.6 if e[11] else (.71 if e[12] else 1.0))*[.92,1.42,.89,3.81][k]*(1.09 if e[6] else 1.0)
@@ -973,6 +1049,16 @@ func sync_actors():
  for i in range(gems.size()):
   gems[i].visible=i<state.gems.size()
   if gems[i].visible:gems[i].position=world.point(state.gems[i][0],state.gems[i][1],.48)
+ if state.baton:
+  var b=state.baton
+  for j in range(b.pads.size()):
+   if course.size()<=j:course.append(torch())
+   var obj=course[j]
+   var pad=b.pads[j]
+   obj.position=world.point(pad.x,pad.z)
+   obj.visible=j>=b.index and not b.ready
+   obj.scale=Vector3.ONE*(1.0 if j==b.index else .48)
+   obj.get_node("Jewel").visible=j==b.index
  var seal=state.seal
  for w in wards:w.visible=false
  if seal:
@@ -1020,6 +1106,11 @@ func sync_actors():
  for o in lines:o.visible=false
 
 func render_battle(delta):
+ for obj in course:
+  if obj.visible:
+   var stone=obj.get_node("Jewel")
+   stone.rotation.y=clock*2.3
+   stone.position.y=3.2+.29*sin(3.9*clock)
  var alpha=1.0-exp(-delta*21.0)
  if not people.has(me.id):return
  for p in state.players:
@@ -1200,6 +1291,11 @@ func render_battle(delta):
     if guarded:
      obj.get_node("wingL").rotation.z=-.62
      obj.get_node("wingR").rotation.z=.62
+ for i in range(sites.size()):
+  if sites[i].visible and state.sites[i][0]==0:
+   var token=sites[i].get_node("Token")
+   token.rotation.y=clock*2.61+i
+   token.position.y=2.34+.19*sin(clock*3.17+i)
  for i in range(gems.size()):
   if gems[i].visible:
    gems[i].rotation.y=clock*3.5+i

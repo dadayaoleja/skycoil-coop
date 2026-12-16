@@ -16,9 +16,69 @@ var is_menu = false
 var light:DirectionalLight3D
 var vanes=[]
 var local_time=0.0
+var skyboats=[]
+
+func skyship(pos,index):
+ var ship=Node3D.new()
+ add_child(ship)
+ skyboats.append([ship,pos,index])
+ ship.position=pos
+ var fabric=["dc3652","3283ac","764362","de6a28"][biome]
+ for j in range(-3,4):
+  var width=sqrt(1.0-pow(j/3.8,2))*7.3
+  var rib=MeshInstance3D.new()
+  rib.mesh=shape("drum")
+  rib.material_override=surface(fabric if j%2==0 else "fff1c3")
+  rib.position=Vector3(j*1.69,0,0)
+  rib.rotation.z=PI/2
+  rib.scale=Vector3(width,1.73,width)
+  ship.add_child(rib)
+ for j in [-1,1]:
+  for k in [-1,1]:
+   var cable=MeshInstance3D.new()
+   cable.mesh=shape("box")
+   cable.material_override=surface("583641")
+   cable.position=Vector3(2.5*j,-4,1.07*k)
+   cable.scale=Vector3(.18,3.7,.18)
+   cable.rotation.z=-j*.24
+   ship.add_child(cable)
+ for j in range(3):
+  var boat=MeshInstance3D.new()
+  boat.mesh=shape("box")
+  boat.material_override=surface(["583641","ffc259","693c37"][j])
+  boat.position=Vector3(0,-6.82+j*.55,0)
+  boat.scale=Vector3(4.52+j*.61,.59,2.2+j*.24)
+  ship.add_child(boat)
+
+func landmark(origin,size):
+ var stone=["555772","8a403e","47587b","764362"][biome]
+ var accent=["dc3652","33dddd","97ebff","ffbd60"][biome]
+ for i in range(4):
+  stamp("drum",stone,origin+Vector3.UP*size*(1.5+i*3),Vector3(6.4-i*.44,3.05,6.4-i*.44)*size)
+  stamp("drum","343450",origin+Vector3.UP*size*(3+i*3),Vector3(6.7-i*.44,.37,6.7-i*.44)*size)
+ for j in range(8):
+  var a=TAU*j/8
+  var dir=Vector3(sin(a),0,cos(a))
+  for h in [4.6,10.6]:
+   stamp("box","211c36",origin+(dir*(2.99 if h<6 else 2.54)+Vector3.UP*h)*size,Vector3(.83,1.94,.26)*size,0,a)
+   stamp("box","ffc259",origin+(dir*(3.13 if h<6 else 2.68)+Vector3.UP*h)*size,Vector3(.39,1.29,.11)*size,0,a)
+  stamp("box",stone,origin+(dir*2.94+Vector3.UP*13.1)*size,Vector3(1.33,1.85,1.25)*size,0,a)
+ stamp("drum",stone,origin+Vector3.UP*12.38*size,Vector3(7.44,.73,7.44)*size)
+ if biome==0:
+  stamp("tip","b63c2a",origin+Vector3.UP*15.6*size,Vector3(5.86,6.2,5.86)*size)
+  stamp("stump","583641",origin+Vector3.UP*19.4*size,Vector3(.24,3.9,.24)*size)
+  for n in range(5):
+   stamp("box",accent,origin+Vector3(.34+n*.63,20.32-.08*n,.3*sin(n))*size,Vector3(.71,1.76-.17*n,.28)*size)
+ else:
+  stamp("isle",accent,origin+Vector3.UP*15.16*size,Vector3(3.23,3.34,3.23)*size)
+  stamp("shard",accent,origin+Vector3.UP*19.1*size,Vector3(3.23,4.55,3.23)*size)
 
 func _process(delta):
  local_time+=delta
+ for entry in skyboats:
+  var phase=entry[2]+local_time*.21
+  entry[0].position=entry[1]+Vector3(sin(phase*.43)*16,cos(phase)*2.3,0)
+  entry[0].rotation=Vector3(.07*cos(phase),entry[2]*.56+.13*sin(phase),.048*sin(phase))
  var spin=Basis(Vector3.BACK,local_time*.43)
  for item in vanes:
   var tr=item[2]
@@ -128,6 +188,11 @@ func city():
       var brim=edge+Vector3.UP*3.38+side*(stripe-3)*.51+dir*.51
       stamp("box",trim if stripe%2==0 else "fff1c3",brim,Vector3(.514,.17,1.11),0,rot)
       stamp("box",trim if stripe%2==0 else "fff1c3",brim+dir*.54-Vector3.UP*.17,Vector3(.514,.4,.11),0,rot)
+    if (i*3+j+q)%7==0:
+     for m in range(3):
+      var ledge=edge+Vector3.UP*(h-.94)-dir*.06+side*(m-1)*1.2
+      stamp("box",trim,ledge+Vector3.DOWN*1.51,Vector3(1.03,2.1-abs(m-1)*.38,.26),0,rot)
+      stamp("box","ffca31",ledge+Vector3.DOWN*1.6+dir*.17,Vector3(.44,.44,.064),.785,rot)
     stamp("box","ffbd60",p+dir*9.9,Vector3(.32,.04,2.66),0,rot)
     for k in range(4):
      stamp("box","ffffff" if k==0 else "f59b64",p+dir*(5.77-k*.48)+Vector3.UP*(h+.026),Vector3(11.6-k*.96,.024,.085),0,rot)
@@ -135,6 +200,7 @@ func city():
   var a=TAU*i/54
   var p=Vector3(sin(a),0,cos(a))*(74 if is_menu else 194)
   var h=rng.randf_range(21,76)
+  if i%5==0:landmark(p+Vector3.UP*(h+5),.88)
   stamp("box","575288",p+Vector3.UP*h*.5,Vector3(16,h,16))
   stamp("stump","ff9351",p+Vector3.UP*(h+2),Vector3(21,4,21))
   if i%3==0:
@@ -255,9 +321,12 @@ func tree(p,s):
    for j in range(3):stamp("tip",["103c3c","1e6743","579432"][j],p+Vector3.UP*s*(.85+.34*j),Vector3(1.1-.18*j,1.11,1.1-.18*j)*s)
    return
   for j in [-1,0,1]:
-   var b=p+Vector3(j*.37,1.21-abs(j)*.28,j*.18)*s
+   var b=p+Vector3(j*.41,1.21-abs(j)*.28,j*.18)*s
+   if j!=0:stamp("stump","583641",p+Vector3(j*.24,.67,j*.1)*s,Vector3(.144,.74,.144)*s,-j*.66)
    stamp("rock","236639",b,Vector3(1.08,.86,1.04)*s)
    stamp("rock","7ca834",b+Vector3.UP*.16*s,Vector3(.98,.76,.97)*s)
+   stamp("rock","579432",b+Vector3(.15,.043,.34)*s,Vector3(.61,.53,.49)*s)
+   if s<2.4:stamp("rock","dc3652",b+Vector3(.14,-.19,.49)*s,Vector3.ONE*.147*s)
  elif biome==1:
   for j in range(3):
    stamp("rock",["d75325","f99522","c33131"][j],p+Vector3(.24*(j-1),.99+j*.09,0)*s,Vector3(.91,.87,.94)*s,0,j)
@@ -392,6 +461,17 @@ func build(mapid,preview=false):
  light.shadow_bias=.044
  light.shadow_opacity=.88
  add_child(light)
+ if preview:
+  skyship(Vector3(-17,4,-35),2)
+ else:
+  for j in range(6):
+   var a=TAU*j/6+.41
+   skyship(Vector3(sin(a)*73,14+(j%3)*6,-cos(a)*73),j)
+  if biome!=3:
+   for j in range(7):
+    var a=TAU*j/7+.57
+    var range_m=57+j%3*22
+    landmark(point(sin(a)*range_m,-cos(a)*range_m,-1.55),.76+.12*(j%4))
  for i in range(64):
   var a=i*2.39996
   var p=Vector3(sin(a),0,cos(a))*rng.randf_range(radius+25,radius+83)
@@ -452,6 +532,13 @@ func build(mapid,preview=false):
    var a=rng.randf()*TAU
    var r=rng.randf_range(18,radius)
    var p=point(r*sin(a),r*cos(a))
+   var near_beacon=false
+   for beacon in [Vector2(0,-24),Vector2(21,-38),Vector2(-3,-55),Vector2(-24,-38)]:
+    for turn in range(4):
+     if Vector2(p.x,p.z).distance_to(beacon.rotated(turn*PI*.5))<6.5:near_beacon=true
+   if near_beacon:
+    if i%4==0 or i%3!=0:rng.randf()
+    continue
    if i%4==0:spire(p,rng.randf_range(.92,3.75))
    elif i%3==0:stamp("rock",rock[biome],p,Vector3(1.9,1.6,1.59))
    else:tree(p,rng.randf_range(1.4,3.95))

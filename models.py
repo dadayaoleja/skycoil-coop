@@ -276,6 +276,37 @@ def build(i):
    B(col,0,y-.382,z,r,.097,r,rx=pi/2,n=6)
  elif i==5:
   for k in range(3):B('ffe788',-.17+k*.17,y-.411,-.816,.09,.353,.042,-.38)
+ # Secondary motion: a distinct accessory with its own pivot for each class.
+ bone('charm',0,y+.56,-.3)
+ if i==0:
+  for j in [-1,1]:
+   B('f94322',.51*j,y+.58,-.37,.16,.4,.16,-.87*j,n=5,top=.03)
+   B(gold,.57*j,y+.636,-.38,.093,.31,.11,-.87*j,n=5,top=.03)
+  for n in range(3):B(gold,(n-1)*.145,y+.71,-.54,.109,.125,.08,.785)
+ elif i==1:
+  for j in [-1,1]:
+   B(blue,.565*j,y+.43,-.43,.195,.49,.288,-.32*j,n=6)
+   B(gold,.613*j,y+.59,-.44,.156,.082,.29,-.32*j)
+   crystal('83ffff',.681*j,y+.77,-.45,.14,.4)
+ elif i==2:
+  for j in range(6):
+   a=j*pi/3
+   B('ffcf5c',.73*sin(a),y+.804,.69*cos(a),.158,.184,.143,.785)
+  for k in range(3):crystal('97fd6b',.755,y+.63-k*.148,-.267,.124,.238)
+ elif i==3:
+  for j in [-1,1]:
+   for n in range(4):
+    B(['6729bc','ff369b'][n%2],j*(.29+.114*n),y+.76+.06*n,-.287,.143,.337,.122,-j*.85,n=5,top=.01)
+ elif i==4:
+  for j in [-1,1]:
+   B(ink,.6*j,y+.56,0,.172,.55,.437,n=6)
+   B('74ffee',.676*j,y+.57,0,.084,.27,.27,n=6)
+   B(white,.725*j,y+.8,-.1,.145,.456,.133,-j*.5,n=5,top=.03)
+ else:
+  for j in [-1,1]:
+   B('b72e19',j*.46,y+.66,-.43,.23,.31,.24,n=6)
+   B(gold,j*.46,y+.82,-.43,.24,.075,.25,n=6)
+   crystal('fff2a5',j*.46,y+.99,-.43,.167,.314)
  if i in [0,1,3]:
   bone('scarf',0,y,-.31)
   for j in [-1,1]:
@@ -296,6 +327,9 @@ def build(i):
   B(ink,x,y-.487,.032,.26,.598,.305,.127*j,n=6)
   sz=.618 if i in [1,5] else .402
   loft([ink,c,gold if i in [1,5] else d],x,0,[(y-.46,sz*.92,sz*.96),(y-.39,sz*1.21,sz*1.26),(y-.105,sz,sz),(y-.043,sz*.531,sz*.506)],7)
+  B(ink,x,y-.237,-sz*.54,sz*.76,.226,.119,.26*j,n=6)
+  B(gold if i!=3 else 'ff4788',x,y-.237,-sz*.54-.066,.131,.131,.064,.785)
+  for k in range(2):B(gold if k==0 else d,x,y-.419+k*.085,0,sz*1.23,.047,sz*1.27,n=7)
   bone('foreL' if j<0 else 'foreR',ax,y-.523,.065)
   B(ink,ax,y-.602,.108,sz*.81,.233,sz*.8,n=6)
   B(gold if i!=4 else c,ax,y-.526,.13,sz*.82,.116,sz*.862,n=7)
@@ -360,6 +394,12 @@ def voxel():
   bone('foreL' if j<0 else 'foreR',x,1.35,0)
   B(ink,x,1.087,.04,.391,.361,.467)
   B(gold,x,1.23,.036,.405,.082,.481)
+ bone('charm',0,2.9,-.13)
+ for j in [-1,1]:
+  B(ink,j*.557,2.73,-.24,.16,.359,.32)
+  B(gold,j*.583,2.723,-.28,.17,.242,.225)
+  B(copper,j*.627,2.95,-.24,.082,.44,.097,-j*.35)
+  B(jade,j*.707,3.176,-.24,.147,.15,.142)
  export('hero6')
 brick='854431'
 voxel()
@@ -445,6 +485,27 @@ def creature(i):
   for j in range(5):B('ffdc78',(j-2)*.071,.465,.406,.051,.091,.062,n=5,base=.035)
  elif i==2:
   for j in [-1,1]:B(gold,j*.445,.64,.164,.1,.36,.13,j*.29)
+ if i==0:
+  for j in [-1,1]:
+   B('fff3b6',j*.365,.503,.264,.115,.253,.112,-j*.41,n=5,base=.026)
+   B(d,j*.32,1.36,-.074,.171,.494,.163,-j*.73,n=5,top=.023)
+   B('f98d56',j*.42,1.473,-.073,.129,.226,.14,-j*.73,n=5,top=.01)
+ elif i==1:
+  for j in [-1,1]:
+   B('fa8d46',.252*j,.593,.851,.12,.26,.123,.27*j,n=5,base=.03)
+   for n in range(3):B(gold,.77*j,.923+n*.085,.265,.41,.059,.48,-.3*j,n=6)
+ elif i==2:
+  for k in range(8):
+   a=k*pi/4
+   B(gold,.59*sin(a),.64+.59*cos(a),0,.145,.345,.109,-a,n=5,top=.014)
+ else:
+  for j in [-1,1]:
+   for k in range(3):
+    B([d,metal,shine][k],.743*j,.88+.14*k,.025,.489-.098*k,.17,.55,-.41*j,n=6)
+   B(gold,.41*j,.385,.3,.171,.488,.208,-.37*j,n=6,base=.07)
+  for k in range(6):
+   a=k*pi/3
+   crystal(shine,.323*sin(a),.571+.28*cos(a),.57,.081,.155)
  for j in [-1,1]:
   bone('footL' if j<0 else 'footR',.259*j,.313,0)
   if i<2:B(ink,j*.263,.167,.081,.315,.334,.451,n=6)
@@ -456,6 +517,8 @@ def creature(i):
    if i>=3:
     ell(metal,j*.72,.784,.162,.42,.488,.543)
     ell(d,j*.891,.469,.241,.583,.558,.612)
+    B(metal,j*.891,.619,.246,.651,.167,.669,n=7)
+    B(gold,j*.891,.554,.545,.198,.198,.093,.785)
     for k in [-1,0,1]:B(shine,j*.884+k*.143,.264,.454,.105,.342,.112,n=5,base=.02)
   elif i==1:ell(metal,j*.622,.592,.07,.424,.584,.616)
   else:ell(d,j*.513,.475,.06,.273,.337,.293)
@@ -501,5 +564,9 @@ def tiles():
      v=1+.095*sin(.56*a+sin(b))+.067*cos(.86*b-.71*a)
      if key=='leaf':v*=.91+.21*sin(a*.965+b*.53)
      im.putpixel((x,y),tuple(min(255,int(v*t)) for t in im.getpixel((x,y))))
+  if key in ('stone','brick','shale','timber','clay','bark'):
+   for j in range(73):
+    x,y=rng.randrange(62),rng.randrange(62)
+    g.rectangle((x,y,x+rng.randrange(1,4),y+1),fill=shade(rng.choice([.63,.81,1.03])))
   im.save(key+'.png')
 tiles()

@@ -195,7 +195,7 @@ func _draw():
   box(0,0,1280,720,Color("080b2099"))
   slab(353,87,574,547,INK)
   label("УПРАВЛЕНИЕ",640,146,34,YELLOW,1)
-  var lines=["WASD   Бег     /     Пробел   Двойной прыжок","Shift   Рывок     /     Q   Умение     /     F   Метка","E   Спасти    /    ПКМ   Прицел    /    ЛКМ   Огонь","1  2  3   Выбери усиление     /     M   Звук","Ctrl   Спуск или удар     /     R   Замена     /     B   Купить","F1–F3   Талант    /    C   Состав    /    Tab   Стихии"]
+  var lines=["WASD   Бег     /     Пробел   Двойной прыжок","Shift   Рывок    /    Q   Умение    /    F   Сигнал    /    G   К другу","E   Спасти    /    ПКМ   Прицел    /    ЛКМ   Огонь","1  2  3   Выбери усиление     /     M   Звук","Ctrl   Спуск или удар     /     R   Замена     /     B   Купить","F1–F3   Талант    /    C   Состав    /    Tab   Стихии"]
   for i in range(lines.size()):label(lines[i],640,193+i*35,17,PAPER if i<4 else MINT,1)
   label("Чувствительность   "+str(root.sense),640,415,18,DIM,1)
   button("minus","−",412,385,48,39)
@@ -292,7 +292,7 @@ func front():
   icon(faces[i],x+8,602,58)
   clicks.append([rect,"hero"+str(i)])
  label("A / D    •    ВЫБОР ГЕРОЯ      /      РАНГ  %d"%root.career.rank_of(root.career.heroes[id]),916,482,14,PAPER,1,4)
- if root.phase=="home":label("0.9     /     БОССОВ В БЕЗДНЕ   %d"%root.career.stats.get("wave",0),71,690,13,Color("928fb0"))
+ if root.phase=="home":label("0.10     /     БОССОВ В БЕЗДНЕ   %d"%root.career.stats.get("wave",0),71,690,13,Color("928fb0"))
 
 func map_picker(y,enabled):
  button("map-","<",70,y,44,51,false,enabled)
@@ -467,6 +467,7 @@ func fight():
   label(str(i+1)+"    "+PERKS[k],x+16,541,19,YELLOW)
   label(INFO[k],x+16,570,15,PAPER)
   clicks.append([Rect2(x,501,254,93),"pick"+str(i)])
+ race_panel(s,p)
  for hit in root.numbers:
   if not root.cam.is_position_behind(hit[0]):
    var a=root.cam.unproject_position(hit[0])
@@ -478,6 +479,37 @@ func fight():
  elif guide_open():
   clicks=[]
   combo_guide()
+
+func race_panel(s,p):
+ var b=s.baton
+ if not b:return
+ if s.players.size()>1 and p.hp>0:
+  var hint="F   Позвать    /    G   К другу"
+  if p.rallyCD>0:hint="G    Подмога    %.1f с"%p.rallyCD
+  elif p.beacon:
+   for q in s.players:
+    if q.id==p.beacon:hint="G   К "+q.name.left(11)+("   •   Спасти" if not q.hp else "")
+  label(hint,28,522,15,MINT if p.beacon else PAPER,0,4)
+ if b.ready:
+  label("ЭСТАФЕТА ×%d   /   %d с"%[b.wins,ceili(b.ready-s.time)],29,489,15,YELLOW,0,4)
+ elif not s.seal:
+  var pad=b.pads[int(b.index)]
+  var off=Vector2(pad.x-p.x,pad.z-p.z)
+  var wait=b.previous==p.id and s.players.any(func(q):return q.online and q.hp>0 and q.id!=p.id)
+  var hue=Color("ff9edf") if not wait else YELLOW
+  var time="   •   %d с"%ceili(b.end-s.time) if b.end else ""
+  label(("ХОД ДРУГА" if wait else "ФАКЕЛ %d/4"%(b.index+1))+"   %d м"%ceili(off.length())+time,28,489,15,hue,0,4)
+  if off.length()<48:
+   var at=root.world.point(pad.x,pad.z,6.45)
+   if not root.cam.is_position_behind(at):
+    var pt=root.cam.unproject_position(at)
+    if pt.y>175 and pt.y<450 and pt.x>250 and pt.x<1010:label("◆  %d м"%ceili(off.length()),pt.x,pt.y,16,hue,1,5)
+ for e in s.enemies:
+  if not e[13]:continue
+  var at=root.world.point(e[2],e[3],4.95)
+  if not root.cam.is_position_behind(at):
+   var pt=root.cam.unproject_position(at)
+   label("БРОНЯ ×%d   /   БЕЙТЕ ВМЕСТЕ"%e[13],pt.x,pt.y,14,MINT,1,4)
 
 func raid_hint(s,p):
  var task="ЗАЙМИТЕ ОБЕ ПЕЧАТИ"
@@ -577,6 +609,16 @@ func radar():
    var pos=center+(Vector2(pad.x-p.x,pad.z-p.z).rotated(root.yaw)*1.17).limit_length(85)
    draw_circle(pos,8,INK)
    draw_circle(pos,6,MINT if pad.lit else YELLOW)
+ if root.state.baton and not root.state.baton.ready:
+  var route=root.state.baton
+  var last=center
+  for i in range(int(route.index),4):
+   var pad=route.pads[i]
+   var pos=center+(Vector2(pad.x-p.x,pad.z-p.z).rotated(root.yaw)*1.17).limit_length(87)
+   draw_dashed_line(last,pos,Color("ff94db"),2,4)
+   draw_circle(pos,8 if i==route.index else 4,INK)
+   draw_circle(pos,6 if i==route.index else 3,Color("ff57b3"))
+   last=pos
  for g in root.state.gates:
   if p.id in g[3]:continue
   var v=Vector2(g[0]-p.x,g[1]-p.z).rotated(root.yaw)*1.17
@@ -599,7 +641,7 @@ func result():
  box(0,0,1280,720,Color("10102abd"))
  slab(262,108,756,515,INK,18)
  label("+%d ИСКР    /    СВЯЗКИ  %d    /    БОССЫ  %d"%[root.career.earned,root.state.bonds,root.state.trophies],640,449,18,MINT,1)
- label("Реакции   %d     /     Обвалы   %d     /     Кольца   %d"%[root.state.reactions,root.state.duets,root.me.flights],640,606,14,DIM,1)
+ label("Реакции   %d     /     Обвалы   %d     /     Кольца   %d     /     Эстафеты   %d"%[root.state.reactions,root.state.duets,root.me.flights,root.state.baton.wins],640,606,14,DIM,1)
  label("БУРЯ УКРОЩЕНА" if root.phase=="won" else "ОТРЯД ПАЛ",640,190,48,YELLOW,1)
  label("Уровень %d     /     Время %d сек."%[root.state.level,root.state.time],640,226,19,DIM,1)
  var i=0
@@ -707,7 +749,7 @@ func title_screen():
  frame(33,36,187,46,Color("30243a"),Color("efad3b"))
  icon(bolt,42,40,37)
  label("%d ИСКР"%c.funds,141,66,19,YELLOW,1)
- label("ВЕРСИЯ  0.9",1245,46,15,PAPER,2,5)
+ label("ВЕРСИЯ  0.10",1245,46,15,PAPER,2,5)
  # The first three unfinished challenges follow the local profile.
  frame(36,232,297,297,Color("19172aee"),Color("ad825c"))
  label("ИСПЫТАНИЯ",57,271,24,YELLOW,0,3)
