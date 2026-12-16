@@ -28,6 +28,7 @@ class Room{
   this.version=3;this.endless=false;this.long=false;this.tier=0;this.players=[];this.seq=0;this.map=0;this.lobby()
  }
  lobby(){
+  this.legacy=[0,0,0];this.draft=null;this.seal=null;this.scoutAt=120;this.scout=false;this.trophies=0
   this.cohesion=0;this.rank=0;this.wakes=[];this.gates=[];this.reactions=0;this.duets=0;this.lastSlam=null;this.mixTimes={}
   this.chain=[];this.window=0;this.bonds=0;this.nextBoss=300;this.cleared=0;this.nextElite=60;this.talents=[0,0,0];this.teamGoal=100;this.energy=0;this.ballot=0;this.votes={};this.sites=[];this.radius=this.map===3?170:150+this.map*30;this.time=0;this.phase='lobby';this.enemies=[];this.links=[];this.gems=[];this.fx=[];this.hazards=[]
   this.xp=0;this.level=1;this.goal=12;this.spawn=0;this.boss=false;this.players.forEach(reset)
@@ -102,6 +103,7 @@ class Room{
   }
  }
  vote(id,i){
+  if(this.draft)return
   if(!this.ballot||!Number.isInteger(i)||i<0||i>2||this.talents[i]>=4||!this.players.some(p=>p.id===id&&p.online))return
   this.votes[id]=i
  }
@@ -264,6 +266,7 @@ class Room{
   }
  }
  pick(id,i){
+  if(this.draft)return
   const p=this.players.find(p=>p.id===id)
   if(!p?.picks.length||!Number.isInteger(i)||i<0||i>2||this.phase!=='play')return
   const m=p.picks.shift()[i];p.queue.shift()
@@ -284,11 +287,17 @@ class Room{
   bound(e,this.radius);this.enemies.push(e);return e
  }
  power(p,dmg){
-  return Math.round(dmg*(p.aura&1?1.12:1)*(p.fury>0?1.35:1)*(1+.2*Math.min(10,p.mods[0]))*(1+.045*(p.build?.[1]||0)+.015*(p.build?.[9]||0))*(1+.13*p.items[0]+(p.air?.12*p.items[1]:0)+.035*p.hops))
+  return Math.round(dmg*(1+.12*this.legacy[0])*(p.aura&1?1.12:1)*(p.fury>0?1.35:1)*(1+.2*Math.min(10,p.mods[0]))*(1+.045*(p.build?.[1]||0)+.015*(p.build?.[9]||0))*(1+.13*p.items[0]+(p.air?.12*p.items[1]:0)+.035*p.hops))
  }
  hit(e,dmg,p){
   if(e.hp<=0)return
   dmg=this.power(p,dmg*(p.aura&8&&e.ice>0?1.35:1)*(p.aura&32&&(e.elite||e.kind===3)?1.25:1))
+  if(this.version>=8&&e.kind===3){
+   if(this.seal?.id===e.id)return
+   if(e.exposed>this.time)dmg=Math.round(dmg*(this.legacy[0]>=2?2:1.5))
+   const threshold=Math.ceil(e.max*.6)
+   if(!e.locked&&e.hp-dmg<=threshold){dmg=e.hp-threshold;this.openSeal(e)}
+  }
   p.damage+=Math.min(e.hp,dmg);e.hp-=dmg;e.flash=.11
   if(e.hp>0)return
   if(this.version>=5){
@@ -299,10 +308,23 @@ class Room{
   if(e.kind!==3)this.charge(e.elite?30:1)
   if(e.elite){this.gain(Math.ceil(this.goal*.45));this.fx.push(['slain'])}
   if(e.kind===3){
+   if(this.version>=8){
+    this.trophies++
+    if(e.scout||this.endless||(this.long&&this.cleared<2)){
+     this.draft={left:15,picks:{},counts:[0,0,0]}
+     this.hazards=[]
+    }
+    if(e.scout){
+     this.boss=false;this.scout=false;this.nextBoss=Math.max(this.nextBoss,Math.ceil(this.time)+45)
+     for(const q of this.players)if(q.online){if(!q.hp){q.x=p.x;q.z=p.z;q.y=p.y}q.hp=q.max;q.guard=5}
+     this.gain(this.goal);return
+    }
+   }
    this.cleared++
    if(!this.long||(this.cleared>=3&&!this.endless)){this.phase='won';return}
    this.nextElite=Math.floor(this.time/60+1)*60
    this.nextBoss=this.endless&&this.cleared>=3?Math.ceil(this.time)+Math.max(90,180-this.cleared*10):Math.max(300*(this.cleared+1),Math.ceil(this.time)+120)
+   this.scoutAt=Math.ceil(this.time+(this.nextBoss-this.time)*.45)
    this.boss=false;this.hazards=[]
    for(const s of this.sites){s.done=false;s.progress=0}
    for(const q of this.players){
@@ -394,6 +416,7 @@ class Room{
   const n=this.chain.length
   if(n===1){this.window=4;return}
   this.bonds++;this.charge(8*n)
+  if(this.legacy[2]>=2)for(const v of this.players)if(alive(v)){v.tailwind=3;v.dash=0}
   const group=this.players.filter(v=>this.chain.includes(v.id))
   const support=group.some(v=>v.hero===1||v.hero===2)
   const tech=group.some(v=>v.hero===4||v.hero===6)
@@ -422,7 +445,7 @@ class Room{
   if(n>=this.players.filter(alive).length){this.window=0;this.chain=[]}
  }
  skill(p){
-  p.cd=10/(1+.18*p.mods[4]+.12*this.talents[2])
+  p.cd=10/(1+.1*this.legacy[2]+.18*p.mods[4]+.12*this.talents[2])
   this.linkSkill(p)
   this.fx.push(['skill',p.x,p.z,p.hero])
   for(const q of this.players.filter(alive)){
@@ -653,7 +676,7 @@ class Room{
  }
  chase(e,live){
   const p=nearest(live,e,1e4)
-  if(!p||e.hp<=0)return
+  if(!p||e.hp<=0||this.seal?.id===e.id)return
   const d=dist(e,p)||.001,ux=(p.x-e.x)/d,uz=(p.z-e.z)/d,k=e.kind
   e.cd-=dt;e.flash=Math.max(0,e.flash-dt)
   if(d>64){
@@ -731,11 +754,75 @@ class Room{
    }
   }
  }
+ openSeal(e){
+  const mode=(this.cleared+(e.scout?0:1))%3
+  const center={x:e.x,z:e.z}
+  bound(center,this.radius-17)
+  if(this.map===3){
+   center.x=Math.round(center.x/20)*20;center.z=Math.round(center.z/20)*20
+  }
+  const pads=[[1,0],[-1,0],[0,1]].slice(0,[2,1,3][mode]).map(([x,z])=>({
+   x:round(center.x+x*10),z:round(center.z+z*10),lit:false
+  }))
+  this.seal={id:e.id,mode,pads,index:0,previous:0,progress:0,need:1,count:0}
+  e.locked=true
+  this.fx.push(['seal',mode])
+ }
+ ritual(live){
+  const s=this.seal
+  if(!s||!live.length)return
+  const groups=s.pads.map(a=>live.filter(p=>dist(p,a)<=3.7))
+  s.need=s.mode===0?Math.min(2,live.length):s.mode===1?live.length:1
+  if(s.mode===2){
+   const runner=groups[s.index].find(p=>p.id!==s.previous||live.length===1)
+   s.count=runner?1:0
+   if(runner){
+    s.pads[s.index++].lit=true;s.previous=runner.id
+    s.progress=s.index/3
+    this.fx.push(['pass',runner.id,s.index])
+   }
+  }else{
+   groups.forEach((g,i)=>s.pads[i].lit=g.length>0)
+   s.count=s.mode===0?groups.filter(g=>g.length).length:groups[0].length
+   s.progress=s.count>=s.need?s.progress+dt/1.25:0
+  }
+  if(s.progress<1)return
+  this.seal=null
+  const boss=this.enemies.find(e=>e.id===s.id)
+  if(boss){boss.ice=4;boss.exposed=this.time+8}
+  this.unite(12);this.charge(35)
+  for(const p of live){p.guard=Math.max(p.guard,2);p.cd=0;p.dash=0}
+  if(this.legacy[1]>=2)for(const p of this.players)if(p.online&&!p.hp){p.hp=Math.ceil(p.max*.5);p.guard=5;p.help=0;p.ping=0}
+  this.fx.push(['break'])
+ }
+ choose(id,i){
+  if(this.draft&&Number.isInteger(i)&&i>=0&&i<3&&this.players.some(p=>p.online&&p.id===id))this.draft.picks[id]=i
+ }
+ resolveDraft(){
+  const d=this.draft,online=this.players.filter(p=>p.online)
+  if(!online.length)return
+  d.left-=dt;d.counts=[0,0,0]
+  for(const p of online)if(d.picks[p.id]!=null)d.counts[d.picks[p.id]]++
+  if(d.left>0&&online.some(p=>d.picks[p.id]==null))return
+  const tied=[0,1,2].filter(i=>d.counts[i]===Math.max(...d.counts))
+  const k=tied.includes(d.picks[this.host])?d.picks[this.host]:tied.sort((a,b)=>this.legacy[a]-this.legacy[b])[0]
+  this.legacy[k]++
+  for(const p of this.players){
+   if(k===1){p.max+=20;if(p.hp>0)p.hp+=20}
+   if(k===2){p.rerolls++;p.gold+=30}
+   if(p.hp>0)p.guard=Math.max(p.guard,4)
+   p.press=0
+  }
+  this.fx.push(['legacy',k,this.legacy[k]])
+  this.draft=null
+ }
  step(){
+  if(this.draft){this.resolveDraft();return}
   if(this.phase!=='play')return
   const live=this.players.filter(alive)
   if(!live.length){if(!this.players.some(p=>p.hp>0))this.phase='lost';return}
   if(this.modifier()===2&&Math.floor(this.time/6)!==Math.floor((this.time+dt)/6))for(const p of live)this.danger(p.x,p.z,5,1.65,0)
+  if(this.seal)this.ritual(live)
   if(this.version>=7)this.auras()
   this.time+=dt;this.window=Math.max(0,this.window-dt);if(!this.window)this.chain=[];this.council();this.explore(live)
   if(this.time>=this.nextElite&&this.nextElite<this.nextBoss&&!this.boss){
@@ -745,6 +832,12 @@ class Room{
    elite.elite=true;elite.hp=elite.max=Math.round((235+this.time*2.8)*(1+(this.size-1)*.65))
    this.fx.push(['elite',this.map])
    for(let j=0;j<8+3*this.size;j++)this.summon(j%3,14+j%5)
+  }
+  if(this.version>=8&&!this.boss&&this.scoutAt&&this.time>=this.scoutAt&&this.time<this.nextBoss){
+   this.enemies=this.enemies.filter(e=>e.kind!==0).slice(0,60)
+   const b=this.summon(3,16)
+   b.scout=true;b.max=b.hp=Math.round(b.max*.42)
+   this.scout=true;this.scoutAt=0;this.boss=true;this.fx.push(['scout',this.cleared%3])
   }
   if(this.time>=this.nextBoss&&!this.boss){
    this.enemies=this.enemies.filter(e=>e.kind!==0).slice(0,60)
@@ -793,11 +886,11 @@ class Room{
   if(this.phase==='play'&&!this.players.some(p=>p.hp>0))this.phase='lost'
  }
  snapshot(){
-  return {t:'state',rank:this.rank,cohesion:this.cohesion,reactions:this.reactions,duets:this.duets,gates:this.gates.map(g=>[g.x,g.z,g.h,g.seen,round(Math.max(0,g.until-this.time-14))]),endless:this.endless,modifier:this.modifier(),maxRank:this.maxRank(),chain:this.chain,window:round(this.window),bonds:this.bonds,long:this.long,tier:this.tier,nextBoss:this.nextBoss,cleared:this.cleared,talents:this.talents,energy:this.energy,teamGoal:this.teamGoal,ballot:round(this.ballot),counts:this.tally(),map:this.map,radius:this.radius,sites:this.sites.map(s=>[s.type,s.x,s.z,round(s.progress||0),s.done,s.item??0]),phase:this.phase,time:round(this.time),host:this.host,level:this.level,xp:this.xp,goal:this.goal,
+  return {t:'state',seal:this.seal,draft:this.draft,legacy:this.legacy,trophies:this.trophies,scout:this.scout,scoutAt:this.scoutAt,rank:this.rank,cohesion:this.cohesion,reactions:this.reactions,duets:this.duets,gates:this.gates.map(g=>[g.x,g.z,g.h,g.seen,round(Math.max(0,g.until-this.time-14))]),endless:this.endless,modifier:this.modifier(),maxRank:this.maxRank(),chain:this.chain,window:round(this.window),bonds:this.bonds,long:this.long,tier:this.tier,nextBoss:this.nextBoss,cleared:this.cleared,talents:this.talents,energy:this.energy,teamGoal:this.teamGoal,ballot:round(this.ballot),counts:this.tally(),map:this.map,radius:this.radius,sites:this.sites.map(s=>[s.type,s.x,s.z,round(s.progress||0),s.done,s.item??0]),phase:this.phase,time:round(this.time),host:this.host,level:this.level,xp:this.xp,goal:this.goal,
    paused:this.phase==='play'&&!this.players.some(alive),
    players:this.players.map(({keys,press,picks,mods,queue,loadout,build,...p})=>({...p,gear:loadout.map(w=>[w.id,w.rank]),vote:this.votes[p.id]??-1,offer:picks[0]||[],pending:picks.length,
     target:alive(p)?this.candidate(p)?.id:0,moving:!!(keys.x||keys.z)})),
-   enemies:this.enemies.map(e=>[e.id,e.kind,round(e.x),round(e.z),e.hp,e.max,e.flash>0?1:0,round(e.charge),round(e.rx||0),round(e.rz||0),e.ice>0?1:0,e.elite?1:0]),
+   enemies:this.enemies.map(e=>[e.id,e.kind,round(e.x),round(e.z),e.hp,e.max,e.flash>0?1:0,round(e.charge),round(e.rx||0),round(e.rz||0),e.ice>0?1:0,e.elite?1:0,e.scout?1:0]),
    gems:this.gems.map(g=>[round(g.x),round(g.z),g.value]),links:this.links,hazards:this.hazards,fx:this.fx}
  }
 }

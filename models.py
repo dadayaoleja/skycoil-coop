@@ -323,10 +323,10 @@ voxel()
 
 def creature(i):
  init()
- c=['da3352','7650dd','09a8a5','b02445','3774b7','8032b6'][i]
- d=['732044','43325b','124b68','581e39','163962','401c65'][i]
- shine=['ffd041','ff6659','fff693','fff164','69fff9','ff7ed9'][i]
- metal=['76324a','9390ba','175167','ff8f33','9be4ff','b380ef'][i]
+ c=['da3352','7650dd','09a8a5','b02445','3774b7','8032b6','f67b23','34d3b6','856bee'][i]
+ d=['732044','43325b','124b68','581e39','163962','401c65','7c2031','124450','301d5b'][i]
+ shine=['ffd041','ff6659','fff693','fff164','69fff9','ff7ed9','fff278','daff8c','ff9ddb'][i]
+ metal=['76324a','9390ba','175167','ff8f33','9be4ff','b380ef','ffcd58','72f6ff','ffa756'][i]
  if i==0:
   # Wild puffcap
   loft([d,'f8c78b','fff0b0'],0,0,[(.15,.66,.59),(.26,.98,.84),(.65,.84,.72),(.87,.65,.63)])
@@ -366,6 +366,27 @@ def creature(i):
    for j in range(-2,3):B(gold,j*.202,1.365-.047*abs(j),0,.251,.64,.35,-j*.206,n=5,top=.034)
   elif i==4:
    for j in range(-3,4):crystal(shine,j*.283,1.526-.041*j*j,-.313,.313,1.14-.14*abs(j))
+  elif i==6:
+   # Twin furnace chimneys
+   for j in [-1,1]:
+    B(d,.49*j,1.35,0,.46,.96,.46,-j*.22,n=6)
+    B(gold,.56*j,1.69,0,.56,.18,.56,n=6)
+    crystal(shine,.59*j,1.98,0,.33,.62)
+    B(metal,.51*j,1.01,.5,.22,.66,.2,-j*.4)
+   B(shine,0,1.28,.25,.35,.43,.4,n=5)
+  elif i==7:
+   # Canopy and hanging lanterns
+   loft([d,c,metal],0,0,[(1.18,2.53,1.61),(1.34,2.26,1.54),(1.57,1.1,.85),(1.93,.34,.28)],8)
+   for j in [-1,1]:
+    for m in range(3):crystal(shine,j*(.72+m*.2),1.09-m*.057,.18,.16,.48)
+   crystal(gold,0,1.96,0,.22,.55)
+  elif i==8:
+   for j in range(3):
+    a=2*pi*j/3
+    x,z=.73*sin(a),.56*cos(a)
+    B(metal,x,1.62,z,.74,.18,.74,n=6)
+    crystal(shine,x,1.96,z,.41,.77)
+   B(d,0,1.33,0,.4,.63,.4,n=6)
   else:
    for j in range(12):
     a=pi*j/6;B(gold,1.09*sin(a),.986+1.09*cos(a),-.51,.381,.129,.173,-a)
@@ -386,7 +407,7 @@ def creature(i):
   elif i==1:ell(metal,j*.622,.592,.07,.424,.584,.616)
   else:ell(d,j*.513,.475,.06,.273,.337,.293)
  export('mob'+str(i))
-for i in range(6):creature(i)
+for i in range(9):creature(i)
 
 def tiles():
  for key in ['bark','timber','brick','stone','moss','leaf','ice','linen','sand','shale','metal','clay','grass0','grass1','grass2']:

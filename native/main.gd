@@ -1,7 +1,7 @@
 extends Node3D
 const Land=preload("res://land.gd")
 const Hud=preload("res://hud.gd")
-const ENDPOINT="wss://play.elycraft.ru:8443/native7"
+const ENDPOINT="wss://play.elycraft.ru:8443/native8"
 var cam=Camera3D.new()
 var hud=Hud.new()
 var phase="home"
@@ -53,6 +53,7 @@ var mix_id=-1
 var bank=0.0
 var sites=[]
 var lines=[]
+var wards=[]
 var hazards=[]
 var numbers=[]
 var models=[]
@@ -71,7 +72,7 @@ var qa_frames=0
 func _ready():
  Engine.max_fps=120
  for i in range(7):models.append(load("res://assets/hero%d.glb"%i))
- for i in range(6):enemies.append(load("res://assets/mob%d.glb"%i))
+ for i in range(9):enemies.append(load("res://assets/mob%d.glb"%i))
  add_child(cam)
  cam.current=true
  cam.far=620
@@ -148,6 +149,7 @@ func clear_world():
  bank=0.0
  sites.clear()
  lines.clear()
+ wards.clear()
  hazards.clear()
  numbers.clear()
  arena=Node3D.new()
@@ -323,7 +325,7 @@ func _input(e):
   if k==KEY_ENTER:command("start" if phase=="lobby" else "create")
  if phase!="play":return
  if e.pressed and k>=KEY_1 and k<=KEY_3:
-  send({"t":"pick","index":k-KEY_1})
+  send({"t":"legacy" if state.draft else "pick","index":k-KEY_1})
   return
  if e.pressed and k==KEY_R:send({"t":"reroll"})
  if e.pressed and k>=KEY_F1 and k<=KEY_F3:send({"t":"vote","index":k-KEY_F1})
@@ -346,7 +348,7 @@ func sight():
  for e in state.enemies:
   if not mobs.has(e[0]):continue
   var k=int(e[1])
-  var fac=1.6 if e[11] else 1.0
+  var fac=1.6 if e[11] else (.71 if e[12] else 1.0)
   var v=mobs[e[0]].position+Vector3.UP*([.81,1.2,.46,3.1][k]*fac)-eye
   var d=v.dot(ray)
   if d>0 and d<best and (v-ray*d).length()<[.94,1.43,.95,3.3][k]*fac:
@@ -403,7 +405,7 @@ func dial(code):
  phase="dial"
  var username=hud.nickname.text.strip_edges()
  if username=="":username="Странник"
- pending={"t":"join","version":7,"endless":endless,"long":expedition,"tier":tier,"build":career.loadout(hero,weapon),"name":username,"hero":hero,"weapon":weapon,"code":code,"map":mapid}
+ pending={"t":"join","version":8,"endless":endless,"long":expedition,"tier":tier,"build":career.loadout(hero,weapon),"name":username,"hero":hero,"weapon":weapon,"code":code,"map":mapid}
  handshake()
 
 func handshake():
@@ -545,6 +547,7 @@ func run_qa(delta):
    qa_starts=true
    send({"t":"start"})
   if phase=="play" and state.time>float(arg("--time","3")) and not qa_capture:
+   print("RAID ",state.scout," SEAL ",state.seal," DRAFT ",state.draft)
    print("FLOW ",state.reactions," GATES ",me.flights," DUETS ",state.duets)
    print("EXPEDITION ",state.long," LINKS ",state.bonds)
    print("QA PLAY ",state.players.size()," POS ",me.x," ",me.z," HP ",me.hp)
@@ -762,7 +765,14 @@ func event(f):
    hud.flash("СВЯЗКА ×%d"%f[2]+("   ЛЕЧЕНИЕ" if f[3] else "")+("   ЗАРЯД" if f[4] else "")+("   УРОН" if f[5] else ""))
    if people.has(f[1]):wave(people[f[1]].position,18,"64fff5",.69)
    beep(780,.28)
-  "boss":hud.flash(hud.BOSSES[int(state.cleared)%3]+"   /   Перепрыгивай кольца!")
+  "boss":hud.flash(hud.BOSSES[int(state.cleared)%3])
+  "scout":hud.flash(hud.WARDENS[int(f[1])])
+  "legacy":hud.flash("ОТРЯД    /    "+hud.GIFTS[int(f[1])]+"   +"+str(int(f[2])),3.5)
+  "seal","pass":beep(540,.16)
+  "break":
+   hud.flash("ЩИТ РАЗБИТ    /    Бейте босса!    8 сек.",2)
+   beep(950,.45)
+   for v in people.values():wave(v.position,5,"62ffe4",.52)
   "ping":beep(830,.28)
   "save":
    hud.flash("Союзник вернулся в бой")
@@ -874,7 +884,7 @@ func sync_actors():
   var k=int(e[1])
   live[id]=true
   if not mobs.has(id):
-   var actor=enemies[3+int(state.cleared)%3 if k==3 else k].instantiate()
+   var actor=enemies[(6 if e[12] else 3)+int(state.cleared)%3 if k==3 else k].instantiate()
    arena.add_child(actor)
    actor.position=world.point(e[2],e[3])
    mobs[id]=actor
@@ -883,7 +893,7 @@ func sync_actors():
    if k==1:piece(actor,"box","ff2438",Vector3(0,.11,3.6),Vector3(.36,.095,7.1),true).name="Charge"
   var o=mobs[id]
   o.get_node("Frost").visible=bool(e[10])
-  o.scale=Vector3.ONE*(1.6 if e[11] else 1.0)*[.92,1.42,.89,3.81][k]*(1.09 if e[6] else 1.0)
+  o.scale=Vector3.ONE*(1.6 if e[11] else (.71 if e[12] else 1.0))*[.92,1.42,.89,3.81][k]*(1.09 if e[6] else 1.0)
   if k==1:o.get_node("Charge").visible=e[7]>.48
  for id in mobs.keys():
   if not live.has(id):
@@ -896,6 +906,28 @@ func sync_actors():
  for i in range(gems.size()):
   gems[i].visible=i<state.gems.size()
   if gems[i].visible:gems[i].position=world.point(state.gems[i][0],state.gems[i][1],.48)
+ var seal=state.seal
+ for w in wards:w.visible=false
+ if seal:
+  for i in range(seal.pads.size()):
+   var pad=seal.pads[i]
+   if wards.size()<=i:
+    var w=Node3D.new()
+    arena.add_child(w)
+    wards.append(w)
+    halo(w,Vector3.UP*.23,3.7,"ffe453",.26)
+    halo(w,Vector3.UP*.33,3.21,"ff8f30",.11)
+    for j in range(12):
+     var a=j*TAU/12
+     piece(w,"box","ffe260",Vector3(sin(a)*3.47,.44,cos(a)*3.47),Vector3(.22,.8,.22),true)
+    piece(w,"rock","ffcb36",Vector3.UP*3.25,Vector3(.81,1.6,.81),true).name="Rune"
+    halo(w,Vector3.UP*2.95,1.12,"75ffdc",.13).name="Done"
+   var node=wards[i]
+   node.visible=seal.mode!=2 or i==seal.index
+   node.position=world.point(pad.x,pad.z,.12)
+   node.get_node("Done").visible=pad.lit
+   node.get_node("Rune").rotation.y=clock*3
+   node.get_node("Rune").position.y=3.3+sin(clock*4)*.28
  for i in range(state.gates.size()):
   var g=state.gates[i]
   if portals.size()<=i:portals.append(make_gate(g))

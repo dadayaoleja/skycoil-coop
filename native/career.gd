@@ -43,11 +43,11 @@ func begin():
  last={}
  earned=0
 func update(s,p):
- if s.get("endless",false):stats.wave=maxi(stats.get("wave",0),int(s.cleared))
- var current={"ko":int(p.ko),"combo":int(p.combo),"boss":int(s.cleared),"relics":int(p.relics),"saves":int(p.saves),"wins":int(s.phase=="won"),"long":int(s.phase=="won" and s.long)}
- var score=int(p.ko/12)+int(s.time/12)+int(p.relics)*4+int(p.saves)*12+int(p.combo/3)+int(s.cleared)*45+current.wins*60+current.long*140
+ if s.get("endless",false):stats.wave=maxi(stats.get("wave",0),int(s.get("trophies",s.cleared)))
+ var current={"ko":int(p.ko),"combo":int(p.combo),"boss":int(s.get("trophies",s.cleared)),"relics":int(p.relics),"saves":int(p.saves),"wins":int(s.phase=="won"),"long":int(s.phase=="won" and s.long)}
+ var score=int(p.ko/12)+int(s.time/12)+int(p.relics)*4+int(p.saves)*12+int(p.combo/3)+int(s.get("trophies",s.cleared))*45+current.wins*60+current.long*140
  var reward=int(score*(1+.25*s.tier))
- var xp=int(p.ko/3)+int(s.time/4)+int(s.cleared)*75+current.wins*90+int(p.saves)*12
+ var xp=int(p.ko/3)+int(s.time/4)+int(s.get("trophies",s.cleared))*75+current.wins*90+int(p.saves)*12
  if reward==last.get("reward",0) and xp==last.get("xp",0) and s.phase=="play":return []
  var alerts=[]
  var extra=reward-last.get("reward",0)

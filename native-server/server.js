@@ -59,16 +59,16 @@ function createServer({grace=45000}={}){
      if(seat.ws){seat.ws.terminate();seat.ws=null}
      player.keys={x:0,z:0,buttons:0};player.press=0
     }else{
-     if(typeof m.name!=='string'||!m.name.trim()||m.name.length>18||!Number.isInteger(m.hero)||m.hero<0||m.hero>([4,5,6,7].includes(m.version)?6:5))return error('Проверьте имя и героя')
+     if(typeof m.name!=='string'||!m.name.trim()||m.name.length>18||!Number.isInteger(m.hero)||m.hero<0||m.hero>([4,5,6,7,8].includes(m.version)?6:5))return error('Проверьте имя и героя')
      if(m.weapon!==undefined&&(!Number.isInteger(m.weapon)||m.weapon<0||m.weapon>=8))return error('Выбери оружие')
      if(!m.code){
       if(rooms.size>=8)return error('Все арены заняты. Попробуйте позже')
-      room=new Room();if([4,5,6,7].includes(m.version)){room.version=m.version;room.endless=m.version>=5&&!!m.endless;room.long=room.endless||!!m.long;room.tier=[0,1,2,3].includes(m.tier)?m.tier:0}if([0,1,2,3].includes(m.map))room.map=m.map;room.seats=new Map()
+      room=new Room();if([4,5,6,7,8].includes(m.version)){room.version=m.version;room.endless=m.version>=5&&!!m.endless;room.long=room.endless||!!m.long;room.tier=[0,1,2,3].includes(m.tier)?m.tier:0}if([0,1,2,3].includes(m.map))room.map=m.map;room.seats=new Map()
       do{room.code=code()}while(rooms.has(room.code))
       rooms.set(room.code,room)
      }
      if(!room)return error('Комната не найдена')
-     if(room.version!==([4,5,6,7].includes(m.version)?m.version:3))return error('Всем игрокам нужна одна версия игры')
+     if(room.version!==([4,5,6,7,8].includes(m.version)?m.version:3))return error('Всем игрокам нужна одна версия игры')
      if(room.phase!=='lobby')return error('Забег уже начался')
      if(room.players.length>=4)return error('В комнате уже четверо')
      player=room.add(m.name.trim().replace(/[\x00-\x1f<>]/g,'·'),m.hero,m.weapon)
@@ -87,6 +87,7 @@ function createServer({grace=45000}={}){
    if(m.t==='hero'&&r.phase==='lobby'&&Number.isInteger(m.hero)&&m.hero>=0&&m.hero<(r.version>=4?7:6))p.hero=m.hero
    if(m.t==='weapon'&&r.phase==='lobby'&&Number.isInteger(m.weapon)&&m.weapon>=0&&m.weapon<8)p.starter=m.weapon
    if(m.t==='profile')r.profile(p,m.build)
+   if(m.t==='legacy')r.choose(p.id,m.index)
    if(m.t==='vote')r.vote(p.id,m.index)
    if(m.t==='reroll')r.reroll(p.id)
    if(m.t==='pick')r.pick(p.id,m.index)
