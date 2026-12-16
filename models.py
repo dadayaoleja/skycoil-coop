@@ -37,7 +37,7 @@ def shape(c,x,y,z,w,h,d,rz=0,rx=0,n=4,top=1,base=1):
   return x+cos(rz)*X-sin(rz)*Y,y+sin(rz)*X+cos(rz)*Y,z+Z
  for i in range(n):
   a,b,d1,e=calc(i,-1),calc(i+1,-1),calc(i+1,1),calc(i,1)
-  face([a,b,d1],c);face([a,d1,e],c)
+  face([a,b,d1,e],c)
   face([a,(x,y-h*.5*cos(rx)*cos(rz),z-h*.5*sin(rx)) if not rz else tuple(sum(calc(j,-1)[l] for j in range(n))/n for l in range(3)),b],c)
   center=tuple(sum(calc(j,1)[l] for j in range(n))/n for l in range(3))
   face([e,d1,center],c)
@@ -55,16 +55,31 @@ def export(name):
  for key,(pivot,verts) in parts.items():
   if not verts:continue
   p=add([v[:3] for v in verts],'VEC3');n=add([v[3:6] for v in verts],'VEC3');uv=add([v[6:] for v in verts],'VEC2')
+  # Average the faces meeting at each corner for a closed outline hull.
+  shared={}
+  for v in verts:
+   group=shared.setdefault(tuple(round(f,5) for f in v[:3]),set())
+   group.add(tuple(round(f,5) for f in v[3:6]))
+  def hull(v):
+   normals=shared[tuple(round(f,5) for f in v[:3])]
+   x,y,z=[sum(a) for a in zip(*normals)]
+   r=math.sqrt(x*x+y*y+z*z) or 1
+   return (.25+.24*x/r+(.5 if z<0 else 0),.5+.49*y/r)
+  edge=add([hull(v) for v in verts],'VEC2')
   nodes.append(dict(mesh=len(meshes),name=key,translation=pivot))
-  meshes.append(dict(name=key,primitives=[dict(attributes=dict(POSITION=p,NORMAL=n,TEXCOORD_0=uv),material=0)]))
+  meshes.append(dict(name=key,primitives=[dict(attributes=dict(POSITION=p,NORMAL=n,TEXCOORD_0=uv,TEXCOORD_1=edge),material=0)]))
  atlas=Image.new('RGB',(256,256))
  rand=random.Random(911)
  for i,c in enumerate(palette):
   col=rgb(c)
   for y in range(16):
    for x in range(16):
-    k=1.09-(y//3)*.036+rand.choice([0,0,0,.045,-.055])+(.075 if y in [0,1] else 0)
-    if (x+y*3+i)%47==0:k-=.085
+    # Broad clusters, inset seams and chipped lit edges on each swatch.
+    block=((x//3*47+y//3*97+i*13)%19-9)/125
+    k=1.12-(y//3)*.047+block+rand.choice([0,0,.018,-.03])
+    if y<=2 or x==2:k+=.13
+    if x in (0,1,14,15) or y>=14:k*=.79
+    if (x+y*2+7*i)%39<2:k+=.081 if y<8 else -.081
     atlas.putpixel((i%16*16+x,i//16*16+y),tuple(min(255,int(v*k)) for v in col))
  out=io.BytesIO();atlas.save(out,'PNG')
  views.append(dict(buffer=0,byteOffset=len(buf),byteLength=len(out.getvalue())))
@@ -101,6 +116,7 @@ def build(i):
  B(gold,0,leg+.096,.317,.233,.165,.078,.785)
  pair(br,w*.38,leg+.065,.227,.199,.22,.187)
  pair(gold,w*.38,leg+.084,.329,.081,.086,.041)
+ bone('head',0,y-.06,0)
  if i==0:
   # Red panda outrider. A white muzzle and paired swept ears break the silhouette.
   loft([red,'f33429','ff5830'],0,0,[(y-.22,.88,.74),(y-.12,1.03,.89),(y+.035,.97,.87),(y+.15,.78,.66)])
@@ -238,6 +254,28 @@ def build(i):
    for k in range(2):B('c63e17',j*(.278+.1*k),y+.051,.531,.175,.438,.142,-j*(1.97+.25*k),n=5,top=.035)
   B(ink,0,y+.048,-.65,.362,1.3,.347,rz=pi/2,n=8)
   for j in [-1,1]:B(gold,j*.551,y+.048,-.65,.393,.091,.379,rz=pi/2,n=8)
+ # Distinct back silhouettes are visible throughout the third-person run.
+ if i==0:
+  for j in (-1,1):
+   for k in range(3):
+    B(['c63e26','ff6524',iv][k],j*(.335+.048*k),y+.176-.084*k,-.354,.136,.344,.138,-j*1.013,n=5,top=.07)
+ elif i==1:
+  for r,col,z in [(1.13,ink,-.48),(.99,gold,-.53),(.85,blue,-.58),(.54,ink,-.63)]:
+   B(col,0,y-.36,z,r,.114,r,rx=pi/2,n=8)
+  B('68ffff',0,y-.36,-.712,.23,.23,.067,.785)
+ elif i==2:
+  for j in range(5):
+   a=j*2*pi/5
+   B('fff3a2',.171*sin(a),y-.395+.171*cos(a),-.444,.135,.287,.111,-a,n=6)
+  crystal('ff8c27',0,y-.395,-.511,.219,.273)
+ elif i==3:
+  for j in [-1,1]:
+   for k in range(3):B(['7137c0','b335e3','ff5096'][k],j*(.456+k*.047),y-.295-.16*k,-.469,.18,.693-.05*k,.204,-j*1.06,n=5,top=.03)
+ elif i==4:
+  for r,col,z in [(.633,ink,-.53),(.495,white,-.583),(.372,blue,-.627),(.203,c,-.684)]:
+   B(col,0,y-.382,z,r,.097,r,rx=pi/2,n=6)
+ elif i==5:
+  for k in range(3):B('ffe788',-.17+k*.17,y-.411,-.816,.09,.353,.042,-.38)
  if i in [0,1,3]:
   bone('scarf',0,y,-.31)
   for j in [-1,1]:
@@ -258,6 +296,8 @@ def build(i):
   B(ink,x,y-.487,.032,.26,.598,.305,.127*j,n=6)
   sz=.618 if i in [1,5] else .402
   loft([ink,c,gold if i in [1,5] else d],x,0,[(y-.46,sz*.92,sz*.96),(y-.39,sz*1.21,sz*1.26),(y-.105,sz,sz),(y-.043,sz*.531,sz*.506)],7)
+  bone('foreL' if j<0 else 'foreR',ax,y-.523,.065)
+  B(ink,ax,y-.602,.108,sz*.81,.233,sz*.8,n=6)
   B(gold if i!=4 else c,ax,y-.526,.13,sz*.82,.116,sz*.862,n=7)
   ell(br if i!=4 else white,ax,y-.697,.177,sz*.86,.383,sz*.941)
   for k in [-1,1]:
@@ -279,6 +319,7 @@ def voxel():
  B(gold,0,1.74,-.584,.74,.096,.049)
  B(ink,0,1.589,-.61,.3,.296,.055)
  B(jade,0,1.589,-.65,.183,.172,.046)
+ bone('head',0,1.9,0)
  B(skin,0,2.356,0,1.028,1.002,.959)
  B(hair,0,2.54,-.261,1.067,.726,.579)
  B(copper,0,2.797,0,1.109,.254,1.012)
@@ -299,6 +340,8 @@ def voxel():
   B(hair,j*.232,2.501,.501,.266,.071,.046)
   B(hair,j*.351,2.029,.488,.182,.335,.086)
   B('ff9625',j*.547,2.511,0,.144,.316,.342)
+ for j in [-1,1]:
+  bone('strap'+str(j),0,0,0)
   B(ink,j*.21,1.58,.316,.118,.661,.057)
   B(gold,j*.21,1.44,.36,.127,.123,.04)
   x=j*.224
@@ -314,6 +357,7 @@ def voxel():
   B(skin,x,1.47,0,.37,.72,.434)
   B(jade,x,1.718,0,.399,.366,.53)
   B(deep,x,1.537,0,.414,.095,.553)
+  bone('foreL' if j<0 else 'foreR',x,1.35,0)
   B(ink,x,1.087,.04,.391,.361,.467)
   B(gold,x,1.23,.036,.405,.082,.481)
  export('hero6')
@@ -392,6 +436,15 @@ def creature(i):
     a=pi*j/6;B(gold,1.09*sin(a),.986+1.09*cos(a),-.51,.381,.129,.173,-a)
    B(shine,0,1.389,.069,.641,.56,.592,n=9)
    B(ink,0,1.39,.356,.135,.393,.127)
+ if i>=3:
+  for j in [-1,1]:
+   B(ink,.287*j,.771,.498,.119,.442,.143,-.64*j,n=5)
+   B(shine,.287*j,.771,.557,.059,.351,.089,-.64*j,n=5)
+   for k in range(3):B(metal,j*(.5+.09*k),.56-.084*k,-.17,.24,.52,.3,-j*.93,n=5,base=.03)
+ elif i==0:
+  for j in range(5):B('ffdc78',(j-2)*.071,.465,.406,.051,.091,.062,n=5,base=.035)
+ elif i==2:
+  for j in [-1,1]:B(gold,j*.445,.64,.164,.1,.36,.13,j*.29)
  for j in [-1,1]:
   bone('footL' if j<0 else 'footR',.259*j,.313,0)
   if i<2:B(ink,j*.263,.167,.081,.315,.334,.451,n=6)
@@ -412,7 +465,7 @@ for i in range(9):creature(i)
 def tiles():
  for key in ['bark','timber','brick','stone','moss','leaf','ice','linen','sand','shale','metal','clay','grass0','grass1','grass2']:
   im=Image.new('RGB',(64,64));g=ImageDraw.Draw(im)
-  base={'grass0':'62ad43','grass1':'d37a44','grass2':'97c2de'}.get(key,'fafafa')
+  base={'grass0':'739341','grass1':'d29053','grass2':'83b5d1'}.get(key,'fafafa')
   def shade(k):return tuple(min(255,round(v*k)) for v in rgb(base))
   g.rectangle((0,0,63,63),fill=shade(.94))
   if key in ['brick','stone','clay','metal','timber','bark','shale']:
@@ -441,5 +494,12 @@ def tiles():
     if key=='ice':g.line((x,y,x+9,y-8),fill=shade(1.26))
    if key=='linen':
     for x in range(0,64,6):g.line((x,0,x,63),fill=shade(.73))
+  if key in ['grass0','grass1','grass2','leaf','moss']:
+   for y in range(64):
+    for x in range(64):
+     a,b=x//3,y//3
+     v=1+.095*sin(.56*a+sin(b))+.067*cos(.86*b-.71*a)
+     if key=='leaf':v*=.91+.21*sin(a*.965+b*.53)
+     im.putpixel((x,y),tuple(min(255,int(v*t)) for t in im.getpixel((x,y))))
   im.save(key+'.png')
 tiles()

@@ -2,6 +2,7 @@ extends Node3D
 const Land=preload("res://land.gd")
 const Hud=preload("res://hud.gd")
 const ENDPOINT="wss://play.elycraft.ru:8443/native8"
+var paint=preload("res://paint.gd").new()
 var cam=Camera3D.new()
 var hud=Hud.new()
 var phase="home"
@@ -173,6 +174,64 @@ func put_hero():
  arena.add_child(figure)
  figure.position=Vector3(0,.424,0)
  figure.scale=Vector3.ONE*.81
+
+func pose(actor,phase_time,speed,lift,lean,landing,aiming,slide,flight,twist,kick,dt):
+ var head=actor.get_node_or_null("head")
+ if not head:return
+ var blend=1.0-exp(-dt*16.0)
+ var breath=sin(clock*2.9)
+ var idle=(1.0-speed)*(0.0 if flight or aiming else 1.0)
+ var pitch_angle=.11*lift-.16*landing+.24*slide-.12*kick+.038*breath*idle
+ var yaw_angle=.23*sin(clock*1.55)*idle+.11*sin(phase_time)*speed-.54*lean
+ var rot=Vector3(pitch_angle,yaw_angle,-lean*.64+.036*idle*cos(clock*2.2))
+ head.rotation=head.rotation.lerp(rot,blend)
+ var kit=actor.get_node_or_null("kit")
+ if kit:kit.rotation=head.rotation
+ for suffix in ["L","R"]:
+  var arm=actor.get_node("arm"+suffix)
+  var fore=arm.get_node("fore"+suffix)
+  var sign_side=1.0 if suffix=="R" else -1.0
+  var swing=sin(phase_time)*sign_side
+  var flex=.18+idle*.075*breath+speed*(.48+.23*swing)
+  var spread=.11+.043*breath*idle+.14*speed+.8*twist
+  if flight:
+   flex=.38+.3*lift
+   spread+=.29-.23*lift
+  if slide>.01:spread+=.5*slide
+  if aiming:
+   spread=.09
+   flex=.42 if suffix=="L" else .71
+  if suffix=="L" and actor.has_node("Emitter"):
+   flex=.38+.24*kick
+   spread*=.36
+  arm.rotation.z=lerpf(arm.rotation.z,sign_side*spread,blend)
+  fore.rotation.x=lerpf(fore.rotation.x,-flex,blend)
+  fore.rotation.z=lerpf(fore.rotation.z,-sign_side*(.08+.24*float(aiming)),blend)
+ var tail=actor.get_node_or_null("tail")
+ if tail:
+  tail.rotation.x=.14*sin(clock*4.6)-.21*lift+.23*speed
+  tail.rotation.z=.13*cos(phase_time*.5)+lean*.67
+ var scarf=actor.get_node_or_null("scarf")
+ if scarf:
+  scarf.rotation.x=.095*sin(clock*6.1)+speed*(.45+.14*sin(clock*15.0))+.19*lift
+  scarf.rotation.y=.14*sin(clock*4.4)+lean*.79
+  scarf.rotation.z=.16*cos(clock*5.8)+.3*twist
+
+func footfall(pos,dir,amount):
+ if not options[5]:return
+ var tint=["e8d8a5","ffb66a","ceffff","d3bbe4"][mapid]
+ for i in range(amount):
+  var a=TAU*i/amount+randf_range(-.28,.28)
+  var drift=Vector3(sin(a),0,cos(a))*randf_range(.24,.79)-dir*.33
+  var start=pos+Vector3.UP*.11+drift*.25
+  var puff=piece(arena,"rock",tint,start,Vector3.ONE*.08,true)
+  var tween=puff.create_tween()
+  var size=randf_range(.13,.28)
+  tween.tween_property(puff,"scale",Vector3(size,.68*size,size),.075)
+  tween.tween_property(puff,"scale",Vector3.ONE*.006,.22)
+  var motion=puff.create_tween()
+  motion.tween_property(puff,"position",start+drift+Vector3.UP*randf_range(.13,.5),.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+  motion.tween_callback(puff.queue_free)
 
 func animate(actor,pace,moving,air,knocked):
  var stride=sin(pace)*(.78 if moving else .036)
@@ -377,6 +436,9 @@ func transmit():
   if args.has("--route"):
    d=Vector2(0,-1)
    b=2 if state.time>.68 and state.time<.85 else 0
+  if args.has("--leap"):
+   d=Vector2(.12,-.98)
+   b=2 if (.42<state.time and state.time<.55) or (1.0<state.time and state.time<1.14) else (1 if 1.81<state.time and state.time<1.96 else 0)
   if args.has("--auto") and me.offer.size():send({"t":"pick","index":0})
  var dir=-cam.global_basis.z
  if phase=="play" and not me.is_empty() and people.has(me.id):
@@ -535,6 +597,9 @@ func _process(delta):
   figure.rotation.y=-.31+sin(clock*.71)*.195+preview_angle
   figure.position.y=.42+.019*sin(clock*3)
   animate(figure,clock*3,false,false,false)
+  pose(figure,clock*3,0.0,0.0,.0,.0,false,.0,false,.0,.0,delta)
+  figure.scale.y=.81+.009*sin(clock*2.9)
+  figure.get_node("armR").rotation.x=-.19-.09*sin(clock*2.9)
  elif phase=="play" and not me.is_empty():
   render_battle(delta)
  if qa:run_qa(delta)
@@ -887,11 +952,13 @@ func sync_actors():
    var actor=enemies[(6 if e[12] else 3)+int(state.cleared)%3 if k==3 else k].instantiate()
    arena.add_child(actor)
    actor.position=world.point(e[2],e[3])
+   paint.dress(actor,false)
    mobs[id]=actor
    if e[11]:halo(actor,Vector3.UP*2.1,1.05,"ffbd16",.15)
    halo(actor,Vector3.UP*.45,.78,"8affff",.12).name="Frost"
    if k==1:piece(actor,"box","ff2438",Vector3(0,.11,3.6),Vector3(.36,.095,7.1),true).name="Charge"
   var o=mobs[id]
+  paint.flash(o,e[6]>0 and options[5]>0)
   o.get_node("Frost").visible=bool(e[10])
   o.scale=Vector3.ONE*(1.6 if e[11] else (.71 if e[12] else 1.0))*[.92,1.42,.89,3.81][k]*(1.09 if e[6] else 1.0)
   if k==1:o.get_node("Charge").visible=e[7]>.48
@@ -959,11 +1026,32 @@ func render_battle(delta):
   if not people.has(p.id):continue
   var actor=people[p.id]
   var pos=world.actor(p.x,p.z,p.y)
+  # The server resolves a point against the roof grid. Keep the visible shoulders outside it.
+  if mapid==3:
+   for axis in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+    var probe=pos+axis*.96
+    if world.height(probe.x,probe.z)>pos.y+.29:
+     var mid=Vector3(floor(probe.x/20)*20+10,0,floor(probe.z/20)*20+10)
+     pos-=axis*maxf(0,7.46-(mid-pos).dot(axis))
   actor.position=actor.position.lerp(pos,alpha)
   var aiming=p.aim or p.pulse>0
   var face=atan2(p.ax,p.az) if aiming else atan2(p.dx,p.dz)
+  if p.wall==1 and not aiming:
+   var along=Vector2(-p.nz,p.nx)
+   if along.dot(Vector2(p.vx,p.vz))<0:along=-along
+   face=atan2(along.x,along.y)
   if p.id==me.id and (held&192):face=yaw+PI
-  actor.rotation.y=lerp_angle(actor.rotation.y,face,alpha)
+  var heading=lerp_angle(actor.get_meta("heading",face),face,alpha)
+  actor.set_meta("heading",heading)
+  var spin=actor.get_meta("spin",1.0)
+  if p.jumps==2 and actor.get_meta("jumps",0)<2 and p.air and not aiming:
+   spin=0.0
+   wave(pos+Vector3.UP*.12,1.61,hud.HUES[int(p.hero)],.3)
+  actor.set_meta("jumps",p.jumps)
+  spin=minf(1.0,spin+delta*2.25) if p.air and not p.wall and not p.dive and not aiming else 1.0
+  actor.set_meta("spin",spin)
+  var twist=sin(spin*PI)
+  actor.rotation.y=heading+TAU*smoothstep(.0,1.0,spin)
   var run=clampf(p.velocity/10.0,0,1)
   var pace=actor.get_meta("pace",0.0)+delta*(3.0+minf(18,p.velocity*1.06))
   actor.set_meta("pace",pace)
@@ -971,7 +1059,14 @@ func render_battle(delta):
   var crouch=lerpf(actor.get_meta("crouch",0.0),1.0 if p.slide>0 else 0.0,alpha)
   actor.set_meta("crouch",crouch)
   var land=actor.get_meta("land",0.0)
-  if actor.get_meta("air",false) and not p.air:land=1.0
+  var motion_dir=Vector3(p.vx,0,p.vz).normalized()
+  if actor.get_meta("air",false) and not p.air:
+   land=1.0
+   footfall(pos,motion_dir,7)
+  var foot=int(floor((pace+PI*.5)/PI))
+  if foot!=actor.get_meta("foot",foot) and not p.air and run>.6 and crouch<.15 and p.hp>0:
+   footfall(pos+Vector3(motion_dir.z,0,-motion_dir.x)*(.24 if foot%2 else -.24),motion_dir,2)
+  actor.set_meta("foot",foot)
   actor.set_meta("air",p.air)
   actor.set_meta("land",maxf(0,land-delta*6))
   var stride=abs(sin(pace))*run if not p.air else 0.0
@@ -987,6 +1082,9 @@ func render_battle(delta):
    if p.air:
     thigh=-.38-s*(.63+.28*lift)
     knee=.83+.33*s*lift
+   if twist>.02:
+    thigh-=.61*twist
+    knee+=.55*twist
    if p.wall==1:
     thigh=-.45+swing*.95
     knee=.72+.48*cos(pace)*s
@@ -999,7 +1097,10 @@ func render_battle(delta):
   var roll=lerpf(actor.get_meta("lean",0.0),clampf(-cross_speed*.022,-.24,.24)+.044*step*run,alpha)
   actor.set_meta("lean",roll)
   if p.hp>0:actor.rotation.z=roll
-  actor.scale.y=.86-.17*crouch-.085*land+.026*stride
+  actor.scale.y=.86-.14*crouch-.117*land+.043*stride+.032*lift
+  actor.scale.x=.86+.06*land+.029*crouch
+  actor.scale.z=.86+.047*land
+  actor.position.y+=.034*stride*delta*18.0
   actor.rotation.x=lerpf(actor.rotation.x,-.52*crouch+(.31 if p.wall else (.42 if p.boost else .13*run+.045*stride-.07*lift)),alpha)
   var gun=actor.get_node("Emitter")
   var kick=clampf((p.pulse-.145)*7,0,1)
@@ -1021,6 +1122,12 @@ func render_battle(delta):
    actor.get_node("armR").rotation.x=-2.3
   elif p.slide>0:actor.rotation.x+=deg_to_rad(p.slope)*.13
   if p.wall==1:actor.rotation.z=.42*sign(p.nx*p.dz-p.nz*p.dx)
+  pose(actor,pace,run,lift,roll,land,aiming,crouch,p.air,twist,kick,delta)
+  if p.boost>0 and options[5] and randf()<delta*42:
+   var lateral=Vector3(motion_dir.z,0,-motion_dir.x)
+   for j in [-1,1]:
+    var point=pos+Vector3.UP*randf_range(.49,1.64)+lateral*.52*j
+    beam(point,point-motion_dir*randf_range(1.2,2.8),hud.HUES[int(p.hero)],.063,.16)
   if p.tailwind and randf()<delta*22 and options[5]:
    var dir=Vector3(p.vx,0,p.vz).normalized()
    for side in [-1,1]:
@@ -1032,7 +1139,7 @@ func render_battle(delta):
    for j in [-1,1]:
     var at=pos+side*.29*j+Vector3.UP*.12
     beam(at,at-dir*(1.35+randf()*.36),hud.HUES[int(p.hero)],.066,.17)
-  if p.boost>0 and randf()<.38:sparks(actor.position+Vector3.UP*.57,hud.HUES[int(p.hero)],2)
+  if p.boost>0 and randf()<delta*22:sparks(actor.position+Vector3.UP*.57,hud.HUES[int(p.hero)],2)
  var center=people[me.id].position
  zoom=lerpf(zoom,1.0 if held&128 else 0.0,1-exp(-delta*16))
  recoil=maxf(0,recoil-delta*7)
@@ -1058,23 +1165,41 @@ func render_battle(delta):
  world.clear_view(cam.position,camera_target)
  for e in state.enemies:
   var obj=mobs[e[0]]
-  var bob=abs(sin(clock*6+e[0]))*.21
+  var kind=int(e[1])
+  var gait=clock*[7.3,5.6,4.0,2.8][kind]+e[0]
+  var hop=maxf(0,sin(gait))
+  var windup=smoothstep(.44,1.27,e[7])
+  var bob=[hop*.37,.13*abs(sin(gait)),.27*sin(gait),.09*abs(sin(gait))][kind]
+  if e[10]:bob=.0
+  var squash=.09*sin(gait+.75) if kind==0 else -.19*windup
+  var size=obj.scale.x
+  obj.scale.y=size*(1+(.0 if e[10] else squash))
   obj.position=obj.position.lerp(world.point(e[2],e[3],bob+(1.74 if e[1]==2 else 0.0)),alpha)
   var dir=center-obj.position
   obj.rotation.y=atan2(e[8],e[9]) if e[7]>.01 else atan2(dir.x,dir.z)
   var pace=clock*([11,8,13,4][int(e[1])])+e[0]
   var wind=sin(pace) if not e[10] else 0.0
-  obj.rotation.z=wind*.084
+  obj.rotation.z=wind*(.12 if kind==0 else .062)+(.12 if e[6] else 0.0)
   obj.rotation.x=lerpf(obj.rotation.x,.45 if e[7] else -.12*wind,alpha)
   if obj.position.distance_squared_to(center)<2800:
+   var torso=obj.get_node_or_null("body")
+   if torso:
+    torso.rotation.y=wind*(.15 if kind==3 else .075)
+    torso.rotation.x=-.16*float(e[6])+.21*windup
    obj.get_node("footL").rotation.x=wind*.68
    obj.get_node("footR").rotation.x=-wind*.68
    var flap=wind*(.58 if e[1]>=2 else .16)
+   if kind==2 and not e[10]:flap=.24+sin(clock*18+e[0])*.83
    obj.get_node("wingL").rotation.z=flap
    obj.get_node("wingR").rotation.z=-flap
    if e[1]==3:
-    obj.get_node("wingL").rotation.x=-.65+.64*cos(pace)
-    obj.get_node("wingR").rotation.x=-.65+.64*cos(pace)
+    var guarded=state.seal!=null and state.seal.id==e[0]
+    var reach=-1.41 if guarded else -.57
+    obj.get_node("wingL").rotation.x=reach+.55*cos(pace)
+    obj.get_node("wingR").rotation.x=reach-.55*cos(pace)
+    if guarded:
+     obj.get_node("wingL").rotation.z=-.62
+     obj.get_node("wingR").rotation.z=.62
  for i in range(gems.size()):
   if gems[i].visible:
    gems[i].rotation.y=clock*3.5+i
@@ -1115,12 +1240,18 @@ func load_skin(file):
 func avatar(id,local):
  if id!=6 or not local or not skin_tex:
   var model=models[id].instantiate()
+  paint.dress(model,true)
   for side in ["L","R"]:
    var knee=model.get_node("shin"+side)
    var leg=model.get_node("leg"+side)
    knee.owner=null
    knee.position-=leg.position
    knee.reparent(leg,false)
+   var fore=model.get_node("fore"+side)
+   var upper=model.get_node("arm"+side)
+   fore.owner=null
+   fore.position-=upper.position
+   fore.reparent(upper,false)
   return model
  return preload("res://skin.gd").new().make(skin_tex)
 

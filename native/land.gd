@@ -7,13 +7,63 @@ var batches = {}
 var surfaces = {}
 var rock = ["555772","783945","47587b","493e68"]
 var leaves = ["19775d","bd3422","287494","e85244"]
-var sky_top = ["449edd","e57350","5873bd","2589ec"]
-var sky_far = ["ffe7be","ffd587","f5d9f8","ffdeb5"]
+var sky_top = ["0764ba","b9455d","33338c","266bdb"]
+var sky_far = ["90e5ff","ffcd72","93ceff","ffd1a1"]
 var glow = ["ffc744","65ffff","ff82ab","fff766"]
 var decor = []
 var hidden_items = {}
 var is_menu = false
 var light:DirectionalLight3D
+var vanes=[]
+var local_time=0.0
+
+func _process(delta):
+ local_time+=delta
+ var spin=Basis(Vector3.BACK,local_time*.43)
+ for item in vanes:
+  var tr=item[2]
+  item[0].set_instance_transform(item[1],Transform3D(spin*tr.basis,item[3]+spin*(tr.origin-item[3])))
+
+func meadow():
+ var grass=ArrayMesh.new()
+ var points=PackedVector3Array()
+ for j in range(7):
+  var a=j*2.4
+  var base=Vector3(sin(a),0,cos(a))*.36
+  var side=Vector3(cos(a),0,-sin(a))*.104
+  var tip=base*1.7+Vector3.UP*(.59+.4*abs(cos(a*1.37)))
+  points.append_array(PackedVector3Array([base-side,base+side,tip]))
+ var data=[]
+ data.resize(Mesh.ARRAY_MAX)
+ data[Mesh.ARRAY_VERTEX]=points
+ grass.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+ var dye=ShaderMaterial.new()
+ dye.shader=preload("res://brush.gdshader")
+ dye.set_shader_parameter("root_tone",Color(["284027","9e3b2e","4e7099"][biome]))
+ dye.set_shader_parameter("light_tone",Color(["cbea55","ffbf4c","ecffff"][biome]))
+ grass.surface_set_material(0,dye)
+ var patches=[]
+ var scatter=RandomNumberGenerator.new()
+ scatter.seed=903+biome
+ for j in range(76 if is_menu else 1850):
+  var a=scatter.randf_range(0,TAU)
+  var r=scatter.randf_range(2.1,7.7) if is_menu else sqrt(scatter.randf())*radius
+  var base=Vector2(sin(a),cos(a))*r
+  for k in range(6):
+   var v=base+Vector2(scatter.randf_range(-1.7,1.7),scatter.randf_range(-1.7,1.7))
+   if is_menu and v.length()<2.04:continue
+   var p=Vector3(v.x,.0,v.y) if is_menu else point(v.x,v.y,-.05)
+   var size=scatter.randf_range(.23,.75)
+   patches.append(Transform3D(Basis(Vector3.UP,a+k).scaled(Vector3.ONE*size),p))
+ var mm=MultiMesh.new()
+ mm.transform_format=MultiMesh.TRANSFORM_3D
+ mm.mesh=grass
+ mm.instance_count=patches.size()
+ for j in range(patches.size()):mm.set_instance_transform(j,patches[j])
+ var inst=MultiMeshInstance3D.new()
+ inst.multimesh=mm
+ inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ add_child(inst)
 
 func height(x:float,z:float)->float:
  if biome==3:
@@ -42,7 +92,8 @@ func city():
     p.y=-13
     h=rng.randf_range(4,17)
    var trim=["da4439","3283ac","844e9a","e17431"][absi(3*i+j)%4]
-   stamp("box","ffce8b",p+Vector3.UP*h*.5,Vector3(12.96,h,12.96))
+   var wall=["ffce8b","f39a6a","edb97b","e07855","ffddb0"][posmod(i*37+j*17,5)]
+   stamp("box",wall,p+Vector3.UP*h*.5,Vector3(12.96,h,12.96))
    stamp("box",trim,p+Vector3.UP*(h-.55),Vector3(13.12,.88,13.12))
    stamp("box","ffe4a2",p+Vector3.UP*(h-.13),Vector3(13.19,.26,13.19))
    stamp("box",trim,p+Vector3.UP*h,Vector3(12.48,.04,12.48))
@@ -69,6 +120,14 @@ func city():
      stamp("box","353456",v,Vector3(1.34,1.46,.16),0,rot)
      stamp("box","ffb83f" if (i+j+k)%3==0 else "5aa6bb",v+dir*.09,Vector3(.93,1.02,.05),0,rot)
      stamp("box","764362",v+Vector3.UP*.77,Vector3(1.75,.21,.62),0,rot)
+     if (i+j+q)%2==0:
+      stamp("box","fff1c3",v+dir*.14,Vector3(.081,1.04,.073),0,rot)
+      stamp("box",trim,v+Vector3.DOWN*.76+dir*.13,Vector3(1.56,.25,.54),0,rot)
+    if h>5 and (i+j+q)%2==0:
+     for stripe in range(7):
+      var brim=edge+Vector3.UP*3.38+side*(stripe-3)*.51+dir*.51
+      stamp("box",trim if stripe%2==0 else "fff1c3",brim,Vector3(.514,.17,1.11),0,rot)
+      stamp("box",trim if stripe%2==0 else "fff1c3",brim+dir*.54-Vector3.UP*.17,Vector3(.514,.4,.11),0,rot)
     stamp("box","ffbd60",p+dir*9.9,Vector3(.32,.04,2.66),0,rot)
     for k in range(4):
      stamp("box","ffffff" if k==0 else "f59b64",p+dir*(5.77-k*.48)+Vector3.UP*(h+.026),Vector3(11.6-k*.96,.024,.085),0,rot)
@@ -78,7 +137,14 @@ func city():
   var h=rng.randf_range(21,76)
   stamp("box","575288",p+Vector3.UP*h*.5,Vector3(16,h,16))
   stamp("stump","ff9351",p+Vector3.UP*(h+2),Vector3(21,4,21))
-  stamp("tip","923a68",p+Vector3.UP*(h+11),Vector3(16,17,16))
+  if i%3==0:
+   for j in range(4):
+    stamp("stump","923a68",p+Vector3.UP*(h+5+j*3.4),Vector3(23-j*4,3.6,23-j*4))
+   stamp("tip","ffca31",p+Vector3.UP*(h+21),Vector3(6,14,6))
+  elif i%3==1:
+   for j in [-1,1]:
+    stamp("tip","923a68",p+Vector3(j*5,h+10,0),Vector3(10,21,10))
+  else:stamp("tip","923a68",p+Vector3.UP*(h+11),Vector3(16,17,16))
  if is_menu:
   stamp("box","cb4d36",Vector3(0,-.58,0),Vector3(15,1,15))
   stamp("drum","342647",Vector3(0,.1,0),Vector3(3.9,.5,3.9))
@@ -94,12 +160,12 @@ func surface(hex,bright=false):
   var m=StandardMaterial3D.new()
   m.albedo_color=Color(hex)
   m.roughness=.98
-  if biome==3 and not bright and hex in ["ffce8b","6e6891","da4439","3283ac","844e9a","e17431","cb4d36"]:
+  if biome==3 and not bright and hex in ["ffce8b","f39a6a","edb97b","e07855","ffddb0","6e6891","da4439","3283ac","844e9a","e17431","cb4d36"]:
    var img=Image.create(64,64,false,Image.FORMAT_RGB8)
    for y in range(64):
     for x in range(64):
      var col=.96+.033*sin(floor(x/4.0)*52+floor(y/4.0)*24)
-     if y%16==0 or (x+8*floori(y/16.0))%32==0:col=.82
+     if y%16==0 or (x+8*floori(y/16.0))%32==0:col=.69
      elif y%16==1:col=1.0
      img.set_pixel(x,y,Color(col,col,col))
    img.generate_mipmaps()
@@ -113,7 +179,7 @@ func surface(hex,bright=false):
    if hex in rock or hex in ["464562","343450","646484","433e6f"]:texture_key=["brick","shale","ice","stone"][biome]
    elif hex in ["de6a28","7e3727","693c37"]:texture_key="timber"
    elif hex=="583641":texture_key="bark"
-   elif hex in leaves or hex in ["53a86b","328a35","83ca37","165032","258641","58ab35","309276","67bc79","d75325","f99522","c33131"]:texture_key="leaf"
+   elif hex in leaves or hex in ["53a86b","236639","7ca834","103c3c","1e6743","579432","309276","67bc79","d75325","f99522","c33131"]:texture_key="leaf"
    elif hex in ["84ffe6","e3ffff","97ebff","71b1c9","5f8ac5","94bccf"]:texture_key="ice"
    elif hex in ["dc3652","fff6c5","fff1c3","fff4df"]:texture_key="linen"
    elif hex in ["8a403e","c96842","c66839","ed9253"]:texture_key="sand"
@@ -165,10 +231,13 @@ func flush():
   mm.mesh=a[0]
   mm.instance_count=a[1].size()
   for i in range(mm.instance_count):mm.set_instance_transform(i,a[1][i])
+  if a[0].has_meta("rotors"):
+   for i in a[0].get_meta("rotors"):vanes.append([mm,i,a[1][i],a[0].get_meta("rotors")[i]])
   if not is_menu and biome!=3:
    for i in range(mm.instance_count):
     var tr=a[1][i]
     var size=tr.basis.get_scale()
+    if a[0].has_meta("rotors") and a[0].get_meta("rotors").has(i):continue
     if max(size.x,size.y)<.86 or size.y>24:continue
     var p=tr.origin
     var key=Vector2i(floor(p.x/14),floor(p.z/14))
@@ -183,12 +252,12 @@ func tree(p,s):
  stamp("stump","583641",p+Vector3.UP*s*.35,Vector3(.22,.91,.22)*s)
  if biome==0:
   if s>3.32:
-   for j in range(3):stamp("tip",["165032","258641","58ab35"][j],p+Vector3.UP*s*(.85+.34*j),Vector3(1.1-.18*j,1.11,1.1-.18*j)*s)
+   for j in range(3):stamp("tip",["103c3c","1e6743","579432"][j],p+Vector3.UP*s*(.85+.34*j),Vector3(1.1-.18*j,1.11,1.1-.18*j)*s)
    return
   for j in [-1,0,1]:
    var b=p+Vector3(j*.37,1.21-abs(j)*.28,j*.18)*s
-   stamp("rock","328a35",b,Vector3(1.08,.86,1.04)*s)
-   stamp("rock","83ca37",b+Vector3.UP*.16*s,Vector3(.98,.76,.97)*s)
+   stamp("rock","236639",b,Vector3(1.08,.86,1.04)*s)
+   stamp("rock","7ca834",b+Vector3.UP*.16*s,Vector3(.98,.76,.97)*s)
  elif biome==1:
   for j in range(3):
    stamp("rock",["d75325","f99522","c33131"][j],p+Vector3(.24*(j-1),.99+j*.09,0)*s,Vector3(.91,.87,.94)*s,0,j)
@@ -208,12 +277,21 @@ func mill(p,s):
  for h in [1.7,5.6,8.25]:
   stamp("drum","693c37",p+Vector3.UP*h*s,Vector3(4.7-h*.12,.3,4.7-h*.12)*s)
  var hub=p+Vector3(0,7.35,2.54)*s
+ var offsets={}
+ for col in ["613534","fff1c3","bb6545"]:
+  var key="box"+col
+  offsets[key]=batches[key][1].size() if batches.has(key) else 0
  for i in range(4):
   var a=PI*.5*i+.65
   var dir=Vector3(-sin(a),cos(a),0)
   stamp("box","613534",hub+dir*2.57*s,Vector3(.27,5.35,.29)*s,a)
   stamp("box","fff1c3",hub+(dir*3.55+Vector3(.41*cos(a),.41*sin(a),0))*s,Vector3(.84,3.26,.16)*s,a)
   for k in [2,3,4,5]:stamp("box","bb6545",hub+(dir*k+Vector3(.41*cos(a),.41*sin(a),.1))*s,Vector3(.85,.095,.11)*s,a)
+ for key in offsets:
+  var mesh=batches[key][0]
+  var refs=mesh.get_meta("rotors",{})
+  for j in range(offsets[key],batches[key][1].size()):refs[j]=hub
+  mesh.set_meta("rotors",refs)
  stamp("rock","eb8c29",hub,Vector3(1.34,1.34,1.34)*s)
 
 func arch(p,s):
@@ -252,8 +330,12 @@ func terrain():
    nn.push_back(Vector3(dx,1,dz).normalized())
    var lane=abs(sin((x+sin(z*.071)*6.0)*.068)*sin((z+cos(x*.083)*8)*.065))
    var mul=.86+.06*sin(x*.17)*cos(z*.14)+.023*y+rng.randf_range(-.045,.045)
-   var tint=Color(mul,mul,mul)
-   if lane<.095:tint=tint.lerp(Color(1.0,.89,.68),.76)
+   var tint=Color(mul*.95,mul,mul*.94)
+   var path=1.0-smoothstep(.038,.156,lane+.026*sin(.97*x+.36*z))
+   var earth=[Color(1.26,.76,.62),Color(.82,.73,.73),Color(1.13,1.09,1.04)][biome]
+   tint=tint.lerp(earth,path*.94)
+   var wash=sin(.43*x+.16*z)*cos(.32*z)
+   tint*=1+.08*wash
    colors.push_back(tint)
    if iz<n and ix<n and dv.length()<radius+5:
     var k=v.size()-1
@@ -290,24 +372,25 @@ func build(mapid,preview=false):
  var sky=ProceduralSkyMaterial.new()
  sky.sky_top_color=Color(sky_top[biome]).darkened(.06)
  sky.sky_horizon_color=Color(sky_far[biome])
- sky.sky_curve=.105
+ sky.sky_curve=.205
  sky.ground_horizon_color=sky.sky_horizon_color
  sky.ground_bottom_color=Color("7094aa")
  env.sky.sky_material=sky
  env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
- env.ambient_light_color=Color("dfdffa")
- env.ambient_light_energy=.31
+ env.ambient_light_color=Color(["b0bcff","dab2ff","9da9ff","b6bdff"][biome])
+ env.ambient_light_energy=.275
  env.fog_enabled=true
- env.fog_density=.014 if preview else .0065
- env.fog_light_color=Color(sky_far[biome]).lerp(Color(sky_top[biome]),.65)
+ env.fog_density=.012 if preview else .0085
+ env.fog_light_color=Color(sky_far[biome]).lerp(Color(sky_top[biome]),.52)
  env.fog_sky_affect=.02
  light=DirectionalLight3D.new()
- light.rotation_degrees=Vector3(-49,-32,0)
- light.light_energy=.51
+ light.rotation_degrees=Vector3(-43,-36,0)
+ light.light_energy=.56
  light.light_color=Color("ffe9ce")
  light.shadow_enabled=true
  light.directional_shadow_max_distance=61
- light.shadow_bias=.06
+ light.shadow_bias=.044
+ light.shadow_opacity=.88
  add_child(light)
  for i in range(64):
   var a=i*2.39996
@@ -316,7 +399,7 @@ func build(mapid,preview=false):
   stamp("tip",rock[biome],p+Vector3.UP*(h*.5-23),Vector3(74,h,74))
   stamp("tip","fff1dc" if biome!=1 else "ffc189",p+Vector3.UP*(h*.875-23),Vector3(19,h*.25,19))
   var cloud=Vector3(116*sin(a),rng.randf_range(22,54),116*cos(a))
-  for j in range(3):stamp("rock","fff4df",cloud+Vector3(j*6,rng.randf_range(-3,3),0),Vector3(21,6,12))
+  for j in range(3):stamp("rock","fff8e9",cloud+Vector3(j*6,rng.randf_range(-3,3),0),Vector3(21,6,12))
  if biome==3:
   city()
   flush()
@@ -381,6 +464,7 @@ func build(mapid,preview=false):
   for j in [-1,1]:
    stamp("tip",leaves[biome] if j==1 else ["b3d959","f3a549","eaffff"][biome],p+Vector3(j*s*.12,s*.345,0),Vector3(.137,s,.12),-.34*j)
   if i%5==0:stamp("rock","ffcd45" if i%2 else "fff2dc",p+Vector3.UP*s*.82,Vector3(.19,.145,.189))
+ meadow()
  flush()
 
 

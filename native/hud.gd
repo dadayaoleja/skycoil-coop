@@ -292,7 +292,7 @@ func front():
   icon(faces[i],x+8,602,58)
   clicks.append([rect,"hero"+str(i)])
  label("A / D    •    ВЫБОР ГЕРОЯ      /      РАНГ  %d"%root.career.rank_of(root.career.heroes[id]),916,482,14,PAPER,1,4)
- if root.phase=="home":label("0.8     /     БОССОВ В БЕЗДНЕ   %d"%root.career.stats.get("wave",0),71,690,13,Color("928fb0"))
+ if root.phase=="home":label("0.9     /     БОССОВ В БЕЗДНЕ   %d"%root.career.stats.get("wave",0),71,690,13,Color("928fb0"))
 
 func map_picker(y,enabled):
  button("map-","<",70,y,44,51,false,enabled)
@@ -399,7 +399,8 @@ func fight():
   bar(429,227,422,8,s.window/4,MINT)
  elif s.players.size()>1 and p.cd<=0:
   label("Q    Начни связку с друзьями",640,699,14,MINT,1,4)
- frame(557,20,166,67,Color("15132abb"))
+ slab(550,21,180,65,Color("100f23df"),14)
+ box(564,22,160,3,YELLOW)
  label("%02d:%02d"%[secs/60,secs%60] if secs else "БУРЯ",640,57,34,PAPER,1,5)
  label(WARDENS[int(s.cleared)%3] if s.scout else ("ДО БОССА" if secs else BOSSES[int(s.cleared)%3]),640,77,13,YELLOW,1)
  for e in s.enemies:
@@ -413,19 +414,30 @@ func fight():
    icon(badges[[0,1,4][j]],267+j*69,27,31)
    label(str(int(s.legacy[j])),302+j*69,50,17,YELLOW,0,4)
  radar()
- frame(26,605,309,80,PANEL)
- label("%d / %d ОЗ"%[p.hp,p.max],43,634,18,MINT)
- label("%d ПОБЕД"%p.ko,318,634,15,YELLOW,2)
- bar(42,648,276,22,p.hp/p.max,Color("ff4155"))
- frame(383,619,514,64,PANEL)
+ slab(29,619,313,47,INK,14)
+ slab(38,625,297,33,Color("582035"),10)
+ var hp_width=clampf(p.hp/p.max,0,1)*297
+ if hp_width>1:
+  slab(38,625,hp_width,33,Color("be1836"),minf(10,hp_width*.45))
+  slab(38,626,hp_width,19,Color("ff4046"),minf(9,hp_width*.45))
+  box(47,627,maxf(0,hp_width-15),3,Color("ff9f86"))
+ icon(badges[int(p.hero)],18,608,67)
+ label("%d / %d"%[p.hp,p.max],205,650,22,PAPER,1,5)
+ label("%d ПОБЕД"%p.ko,44,689,16,YELLOW,0,5)
+ label("%d ЗОЛОТА"%p.gold,320,689,16,YELLOW,2,5)
+ slab(382,624,514,57,Color("100f23dc"),14)
+ slab(390,627,240,26,Color("54402a"),7)
+ slab(640,627,247,26,Color("184345"),7)
+ bar(397,652,217,5,1.0-p.dash/3.2,YELLOW)
+ bar(650,652,223,5,1.0-p.cd/10.0,MINT)
  label("%.1f м/с   •   %d°   %s"%[p.velocity,p.slope,"СКОЛЬЖЕНИЕ" if p.slide else ("×%d"%p.hops if p.hops else "")],406,670,13,MINT if p.slide else DIM)
  if s.modifier and secs and not s.scout:label(["","БЫСТРЫЕ ВРАГИ","МЕТЕОРЫ","СТАЯ ТАРАНОВ"][int(s.modifier)],640,133,14,Color("ff9768"),1,4)
  if p.spring:label("ПРОБЕЛ   •   Прыжок на волне",640,402,17,YELLOW,1,5)
- elif p.air and not p.slamCD and not p.dive:label("CTRL   •   Удар о землю",640,402,15,PAPER,1,4)
+ elif p.air and not p.wall and not p.slamCD and not p.dive:label("CTRL   •   Удар о землю",640,402,15,PAPER,1,4)
  elif p.slope>=5 and not p.slide and not p.air:label("CTRL   •   Спуск",640,402,15,MINT,1,4)
- label("Лавка   •   %d золота"%p.gold,1158,265,16,Color("ffad50"),1,4)
+ label("B   /   Лавка",1158,262,14,PAPER,1,4)
  for k in range(6):
-  if p.items[k]:label(ITEMS[k]+"  ×%d"%p.items[k],1249,291+20*k,14,YELLOW,2,4)
+  if p.items[k]:label(ITEMS[k]+"  ×%d"%p.items[k],1249,506+21*k,14,YELLOW,2,4)
  label("SHIFT   "+("%.1f"%p.dash if p.dash>0 else "РЫВОК"),406,646,17,YELLOW)
  label("Q   "+("%.1f"%p.cd if p.cd>0 else ["ИМПУЛЬС","ЩИТ","ЛЕЧЕНИЕ","ВИХРЬ","СБРОС","ОБВАЛ","ЗАРЯД"][int(p.hero)]),656,647,17,MINT)
  label("ЛКМ   Огонь    /    ПКМ   Прицел    /    TAB   Стихии    /    Esc",1251,708,14,PAPER,2,4)
@@ -553,7 +565,9 @@ func combo_guide():
 func radar():
  var center=Vector2(1158,124)
  var p=root.me
- draw_circle(center,95,PANEL)
+ draw_circle(center,96,INK)
+ draw_circle(center,90,Color(["283f34","562c26","244567","383356"][root.mapid]))
+ for r in [31,61]:draw_arc(center,r,0,TAU,36,Color(1,1,1,.12),1.5)
  draw_arc(center,93,0,TAU,48,Color("9389a3"),2.0)
  if root.state.seal:
   var seal=root.state.seal
@@ -693,7 +707,7 @@ func title_screen():
  frame(33,36,187,46,Color("30243a"),Color("efad3b"))
  icon(bolt,42,40,37)
  label("%d ИСКР"%c.funds,141,66,19,YELLOW,1)
- label("ВЕРСИЯ  0.8",1245,46,15,PAPER,2,5)
+ label("ВЕРСИЯ  0.9",1245,46,15,PAPER,2,5)
  # The first three unfinished challenges follow the local profile.
  frame(36,232,297,297,Color("19172aee"),Color("ad825c"))
  label("ИСПЫТАНИЯ",57,271,24,YELLOW,0,3)

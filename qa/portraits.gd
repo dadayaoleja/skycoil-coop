@@ -21,9 +21,11 @@ func bake():
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  camera.size=1.91
  root.add_child(camera)
+ var paint=load("res://paint.gd").new()
  for i in range(7):
   var model=load("res://assets/hero%d.glb"%i).instantiate()
   root.add_child(model)
+  paint.dress(model,true)
   var h=[2.19,2.18,2.16,2.22,2.19,2.12,2.36][i]
   camera.position=Vector3(0,h+.67,5)
   camera.look_at(Vector3.UP*h)
