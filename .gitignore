@@ -1,0 +1,15 @@
+.godot/
+node_modules/
+*.exe
+*.zip
+*.pck
+*.log
+.env*
+*.pem
+*.key
+*.pfx
+*.cfg.bak
+career.cfg*
+prefs.cfg
+avatar.png
+export_credentials.cfg

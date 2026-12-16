@@ -1,0 +1,469 @@
+extends Control
+
+const FONT=preload("res://assets/russo.ttf")
+const NAMES=["ИСКРА","ОПЛОТ","РОСТОК","ВИХРЬ","КОДЕКС","ГРАНИТ","КРЕМЕНЬ"]
+const HUES=["ffac37","64d7ff","a8ed69","d293ff","67ffdf","ff8554","59fbc8"]
+const ROLES=["Молния бьёт цепочкой.  Q  — грозовой импульс.","Удар по площади.  Q  — щит для отряда.","Семена жизни.  Q  — исцеление отряда.","Тройной залп.  Q  — притяжение врагов.","Поток кода.  Q  — вернуть рывки друзьям.","Каменный вал.  Q  — обвал и защита.","Двойной залп.  Q  — заряд оружия и щит союзникам."]
+const MAPS=["ЛАЗУРНЫЙ КРЯЖ","ЯНТАРНЫЙ РАЗЛОМ","ЛЕДЯНАЯ КОРОНА","СОЛНЕЧНЫЕ КРЫШИ"]
+const PERKS=["Гром","Темп","Корни","Ветер","Азарт","Магнит","Проводник","Живица","Эхо","Комета","Бумеранг","Иней","Цепь","Призма","Рой","Колокол","Разлом"]
+const TINT=["ff7044","ffbf39","73eaff","dc95ff","ff4f96","c1ff56","ffe666","9666ff"]
+const TEAM=["Разряд","Опека","Поток"]
+const ITEMS=["Ярость","Крыло","Клык","Метеор","Панцирь","Компас"]
+const EFFECT=["+13% урона","+12% урона в воздухе","+3 ОЗ за 7 побед","Усилить удар о землю","Дольше неуязвимость","+3 м к сбору опыта"]
+const BOSSES=["КРАСНЫЙ ЦАРЬ","ЛЕДЯНОЙ ШИП","ОКО БЕЗДНЫ"]
+var gears=[]
+const INFO=["Урон +24%","Частота атак +19%","Здоровье +30","Скорость +1,1","Ускорить перезарядку","Радиус +2 м","Усилить нить","Лечение за победу","Ещё одна цель","Огненный взрыв","Удар по линии","Заморозка вокруг","Цепная молния","Луч по сильной цели","Залп огоньков","Урон и лечение","Стягивает врагов"]
+const INK=Color("17162c")
+const PAPER=Color("fff9e9")
+const YELLOW=Color("ffdc29")
+const DIM=Color("b9c0dc")
+const MINT=Color("69ffb2")
+const PANEL=Color("12102acc")
+var root
+var nickname:LineEdit
+var code:LineEdit
+var badges=[]
+var bolt=preload("res://assets/bolt.svg")
+var clicks=[]
+var note=""
+var until=0
+var cover:Texture2D
+var hurt=0.0
+var toast_time=0.0
+
+func _ready():
+ root=get_parent()
+ set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ mouse_filter=Control.MOUSE_FILTER_IGNORE
+ for i in range(8):gears.append(load("res://assets/gear%d.svg"%i))
+ for i in range(7):
+  badges.append(load("res://assets/badge%d.svg"%i))
+ var gradient=Gradient.new()
+ gradient.colors=PackedColorArray([Color("101024fd"),Color("17152df6"),Color("16142bcc"),Color("14182c00")])
+ gradient.offsets=PackedFloat32Array([0,.45,.655,1])
+ cover=GradientTexture2D.new()
+ cover.gradient=gradient
+ cover.width=800
+ cover.height=8
+ nickname=field(70,395,407,16,"Имя игрока")
+ nickname.text="Странник"+str(randi_range(11,99))
+ code=field(70,545,224,6,"Код комнаты")
+
+func field(x,y,w,limit,hint):
+ var e=LineEdit.new()
+ add_child(e)
+ e.position=Vector2(x,y)
+ e.size=Vector2(w,49)
+ e.placeholder_text=hint
+ e.max_length=limit
+ e.alignment=HORIZONTAL_ALIGNMENT_CENTER
+ e.add_theme_font_override("font",FONT)
+ e.add_theme_font_size_override("font_size",20)
+ e.add_theme_color_override("font_placeholder_color",DIM)
+ var style=StyleBoxFlat.new()
+ style.bg_color=Color("22233d")
+ style.border_color=Color("555272")
+ style.set_border_width_all(2)
+ style.set_corner_radius_all(6)
+ e.add_theme_stylebox_override("normal",style)
+ var focus=style.duplicate()
+ focus.border_color=YELLOW
+ e.add_theme_stylebox_override("focus",focus)
+ return e
+
+func flash(s,duration=2.4):
+ note=s
+ until=Time.get_ticks_msec()+int(duration*1000)
+ print("NOTICE ",s)
+
+func _process(delta):
+ var visible_fields=root.phase=="home" and root.page=="setup" and not root.pause
+ nickname.visible=visible_fields
+ code.visible=visible_fields
+ hurt=max(0.0,hurt-delta*3)
+ queue_redraw()
+
+func label(s,x,y,size=18,col=PAPER,align=0,outline=0):
+ s=str(s)
+ var w=FONT.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+ var p=Vector2(round(x-w*align*.5),y)
+ if outline>0:draw_string_outline(FONT,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,outline,INK)
+ draw_string(FONT,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,col)
+
+func box(x,y,w,h,c):
+ draw_rect(Rect2(x,y,w,h),c)
+func slab(x,y,w,h,c,cut=8):
+ draw_colored_polygon(PackedVector2Array([Vector2(x+cut,y),Vector2(x+w,y),Vector2(x+w,y+h-cut),Vector2(x+w-cut,y+h),Vector2(x,y+h),Vector2(x,y+cut)]),c)
+func button(id,s,x,y,w,h,hot=false,enabled=true,size=19):
+ var rect=Rect2(x,y,w,h)
+ var hover=rect.has_point(get_local_mouse_position()) and enabled and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED
+ var color=YELLOW if hot else Color("373853")
+ if hover:color=color.lightened(.19)
+ if not enabled:color=Color("2a2a44")
+ slab(x,y+5,w,h,Color("a55225") if hot and enabled else Color("0b0d20"))
+ slab(x,y,w,h,color)
+ if enabled:clicks.append([rect,id])
+ label(s,x+w*.5,y+h*.5+size*.36,size,INK if hot and enabled else (PAPER if enabled else DIM),1)
+
+func click(pos):
+ for b in clicks:
+  if b[0].has_point(pos):
+   root.command(b[1])
+   return true
+ return false
+
+func bar(x,y,w,h,k,c):
+ box(x,y,w,h,Color("0e1022"))
+ box(x+2,y+2,(w-4)*clampf(k,0,1),h-4,c)
+func icon(tex,x,y,w):
+ draw_texture_rect(tex,Rect2(x,y,w,w),false)
+func _draw():
+ clicks=[]
+ if root.phase=="home" and root.page in ["talents","mastery","tasks","settings"]:book()
+ elif root.phase in ["home","dial","lobby"]:front()
+ elif root.phase=="play":fight()
+ else:result()
+ if root.pause:
+  clicks=[]
+  box(0,0,1280,720,Color("080b2099"))
+  slab(353,87,574,547,INK)
+  label("УПРАВЛЕНИЕ",640,146,34,YELLOW,1)
+  var lines=["WASD   Бег     /     Пробел   Двойной прыжок","Shift   Рывок     /     Q   Умение     /     F   Метка","E   Спасти    /    ПКМ   Прицел    /    ЛКМ   Огонь","1  2  3   Выбери усиление     /     M   Звук","Ctrl   Спуск или удар     /     R   Замена     /     B   Купить","F1–F3   Талант    /    Q рядом за 4 с   Связка"]
+  for i in range(lines.size()):label(lines[i],640,193+i*35,17,PAPER if i<4 else MINT,1)
+  label("Чувствительность   "+str(root.sense),640,415,18,DIM,1)
+  button("minus","−",412,385,48,39)
+  button("plus","+",820,385,48,39)
+  button("resume","ПРОДОЛЖИТЬ",411,453,458,52,true)
+  button("leave","ВЫЙТИ ИЗ КОМНАТЫ" if root.phase!="home" else "ЗАКРЫТЬ ИГРУ",411,523,458,48)
+  if root.phase=="play":label("Бой идёт, пока открыто меню",640,609,15,YELLOW,1)
+ if Time.get_ticks_msec()<until and note!="":
+  var w=mini(1190,int(FONT.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x)+50)
+  var y=137 if root.phase=="play" else 27
+  slab(640-w*.5,y,w,42,INK)
+  label(note,640,y+28,18,YELLOW,1)
+
+func front():
+ draw_texture_rect(cover,Rect2(0,0,849,720),false)
+ var id=root.hero
+ var mid=root.mapid
+ var c=Color(HUES[id])
+ var main=root.phase=="home" and root.page=="main"
+ if root.phase=="lobby":
+  label(("БЕЗДНА" if root.state.endless else "ЭКСПЕДИЦИЯ" if root.state.long else "ШТУРМ")+"    •    СЛОЖНОСТЬ "+str(int(root.state.tier)),70,49,15,YELLOW)
+  label("ОТРЯД    /    %d ИЗ 4"%root.state.players.size(),70,85,19,MINT)
+  label(root.seat.code,66,155,68,YELLOW)
+  button("copy","СКОПИРОВАТЬ КОД",70,178,405,43,false,true,16)
+  for i in range(4):
+   var y=245+i*56
+   slab(70,y,405,49,Color("242442"))
+   if i<root.state.players.size():
+    var p=root.state.players[i]
+    icon(badges[int(p.hero)],80,y+4,40)
+    label(p.name.left(12),132,y+22,16,PAPER)
+    label(["УРОН","ЛЕЧЕНИЕ","ЛЕЧЕНИЕ","УРОН","ЗАРЯД","УРОН","ЗАРЯД"][int(p.hero)]+"   •   "+PERKS[9+int(p.starter)],132,y+40,12,Color(HUES[int(p.hero)]))
+    label("НЕТ СВЯЗИ" if not p.online else ("ВЕДУЩИЙ" if p.id==root.state.host else "ГОТОВ"),460,y+30,13,YELLOW if p.id==root.state.host else MINT,2)
+   else: label("+    Ждём друга",90,y+31,16,DIM)
+  map_picker(482,root.is_host())
+  label("Q   Вместе за 4 секунды   •   Радиус 22 м",270,694,15,MINT,1)
+  button("start","НАЧАТЬ ЗАБЕГ" if root.is_host() else "ЖДЁМ ВЕДУЩЕГО",70,550,407,58,true,root.is_host(),22)
+  button("leave","ПОКИНУТЬ КОМНАТУ",70,626,407,39,false,true,15)
+ else:
+  label("КООПЕРАТИВ    /    1–4 ИГРОКА",73,75,16,MINT)
+  draw_set_transform(Vector2(68,169),-.054,Vector2(1.03,1.0))
+  label("ГРОЗО",0,10,91,Color("84383b"),0,12)
+  label("ГРОЗО",0,0,91,PAPER,0,7)
+  label("ХВАТ",0,86,95,Color("a74b29"),0,12)
+  label("ХВАТ",0,77,95,YELLOW,0,7)
+  icon(bolt,268,-21,114)
+  draw_set_transform(Vector2.ZERO)
+  if not main:map_picker(290,true)
+ if main:
+  var crr=root.career
+  button("page_setup","ИГРАТЬ",70,288,407,62,true,true,26)
+  button("page_talents","КУЗНИЦА     /     %d искр"%crr.funds,70,370,407,51)
+  button("page_mastery","МАСТЕРСТВО",70,435,202,49,false,true,16)
+  button("page_tasks","ИСПЫТАНИЯ",284,435,193,49,false,true,16)
+  button("page_settings","НАСТРОЙКИ",70,499,407,49)
+  button("leave","ВЫЙТИ",70,563,407,45,false,true,16)
+  label("ПОБЕДЫ   %d      /      РЕКОРД   УР. %d"%[crr.stats.wins,crr.stats.best],73,652,15,MINT)
+ elif root.phase!="lobby":
+  label("ТВОЁ ИМЯ",73,383,14,DIM)
+  button("create","СОЗДАТЬ КОМНАТУ",70,460,407,62,true,root.phase=="home",22)
+  button("join","ВОЙТИ",308,545,169,46)
+  button("mode","БЕЗДНА  •  БЕСКОНЕЧНО" if root.endless else "ЭКСПЕДИЦИЯ  •  3 БОССА" if root.expedition else "ШТУРМ  •  1 БОСС",70,616,258,41,false,true,14)
+  button("tier","РИСК  +%d"%root.tier,341,616,136,41,false,true,15)
+  if root.phase=="dial":
+   label("Подключение к серверу…",72,426,22,YELLOW)
+ if root.phase=="home" and not main:button("page_main","НАЗАД",1051,28,170,44)
+ else:button("menu","УПРАВЛЕНИЕ",1051,28,170,44,false,true,15)
+ if id==6 and root.phase=="home":
+  button("skin","МОЙ PNG",1060,114,156,37,false,true,15)
+  label("Виден только тебе",1138,174,13,PAPER,1,4)
+  if root.skin_tex:button("defaultskin","СБРОСИТЬ",1060,189,156,34,false,true,13)
+ var g=root.weapon
+ slab(489,28,315,67,INK,10)
+ button("gear-","<",497,38,36,43)
+ button("gear+",">",758,38,36,43)
+ icon(gears[g],538,37,47)
+ label(PERKS[g+9].to_upper(),590,59,18,Color(TINT[g]))
+ label(INFO[g+9],590,80,13,PAPER)
+ slab(611,501,612,188,Color("15152de9"),15)
+ label(NAMES[id],917,547,34,c,1)
+ label(ROLES[id],917,576,16,PAPER,1)
+ for i in range(7):
+  var x=627+i*84
+  var rect=Rect2(x,596,74,70)
+  var hi=rect.has_point(get_local_mouse_position())
+  slab(x,596,74,70,c if i==id else (Color("696184") if hi else Color("383750")))
+  slab(x+3,599,68,64,INK if i==id else Color("2b2b48"))
+  icon(badges[i],x+8,602,58)
+  clicks.append([rect,"hero"+str(i)])
+ label("A / D    •    ВЫБОР ГЕРОЯ      /      РАНГ  %d"%root.career.rank_of(root.career.heroes[id]),916,482,14,PAPER,1,4)
+ if root.phase=="home":label("0.5     /     БОССОВ В БЕЗДНЕ   %d"%root.career.stats.get("wave",0),71,690,13,Color("928fb0"))
+
+func map_picker(y,enabled):
+ button("map-","<",70,y,44,51,false,enabled)
+ button("map+",">",433,y,44,51,false,enabled)
+ label(MAPS[root.mapid],273,y+21,19,PAPER,1)
+ label(str([300,360,420,340][root.mapid])+" м   /   "+["ЛУГА","КАНЬОН","ТУНДРА","ПАРКУР"][root.mapid],273,y+43,14,YELLOW,1)
+
+func fight():
+ var s=root.state
+ var p=root.me
+ if p.is_empty():return
+ if hurt>0:
+  draw_rect(Rect2(0,0,1280,720),Color(1,.11,.15,hurt*.73),false,26)
+ bar(0,0,1280,14,s.xp/s.goal,Color("61d1ff"))
+ slab(22,24,200,37,PANEL)
+ label("УР. %d    %d / %d"%[s.level,s.xp,s.goal],36,50,17,YELLOW)
+ var n=0
+ var tags=[]
+ for q in s.players:
+  var y=70+n*53
+  slab(22,y,220,48,PANEL)
+  icon(badges[int(q.hero)],29,y+5,38)
+  label(q.name.left(11) if q.online else "НЕТ СВЯЗИ",72,y+21,15,PAPER)
+  label("Q" if q.cd<=0 else str(ceili(q.cd)),229,y+21,13,MINT if q.cd<=0 else DIM,2)
+  bar(72,y+27,155,12,q.hp/q.max,Color(HUES[int(q.hero)]))
+  n+=1
+  if q.id!=p.id and q.online:
+   var pt=root.world.actor(q.x,q.z,3.5+q.y)
+   var v=root.cam.unproject_position(pt)
+   if root.cam.is_position_behind(pt):v=Vector2(1205 if v.x<640 else 67,514)
+   v=v.clamp(Vector2(83,108),Vector2(1195,410))
+   if v.x>1040 and v.y<260:v.y=261+20*n
+   for pass_id in range(3):
+    for t in tags:
+     if abs(t.x-v.x)<154 and abs(t.y-v.y)<21:v.y=t.y+22
+   tags.append(v)
+   label(("SOS  " if not q.hp else ("!  " if q.ping else ""))+q.name.left(10)+" "+str(int(Vector2(p.x-q.x,p.z-q.z).length()))+"м",v.x,v.y,15,MINT if q.hp else YELLOW,1,5)
+ var ty=73+n*53
+ slab(22,ty,220,48,PANEL)
+ label("ОТРЯД   %d / %d"%[s.energy,s.teamGoal],34,ty+20,15,YELLOW)
+ bar(33,ty+27,198,12,s.energy/s.teamGoal,YELLOW)
+ if s.ballot>0:
+  slab(22,ty+50,220,120,INK)
+  label("ГОЛОС   %d с"%ceil(s.ballot),34,ty+72,16,YELLOW)
+  for i in range(3):
+   if s.talents[i]>=4:
+    label(TEAM[i]+"   МАКС.",34,ty+99+i*28,15,DIM)
+    continue
+   label("F%d  %s   •   %d"%[i+1,["Нить","ОЗ и помощь","Темп"][i],s.counts[i]],34,ty+99+i*28,15,MINT if p.vote==i else PAPER)
+ else:
+  for i in range(3):
+   if s.talents[i]>0:label(TEAM[i]+" "+str(int(s.talents[i])),34,ty+68+i*21,15,YELLOW,0,4)
+ for i in range(p.gear.size()):
+  var g=int(p.gear[i][0])
+  var x=29+i*63
+  slab(x,539,57,58,INK)
+  icon(gears[g],x+2,540,51)
+  label(str(int(p.gear[i][1])),x+43,592,18,Color(TINT[g]),1,5)
+ if p.wall:label("ПРОБЕЛ   /   ОТТОЛКНУТЬСЯ",640,432,16,YELLOW,1,5)
+ elif root.mapid==3 and s.time<12:label("Прыгай на стену для бега    /    Ctrl в воздухе — удар",640,445,15,PAPER,1,4)
+ var gap=9+root.recoil*9-root.zoom*3
+ var color=YELLOW if root.aim_target else PAPER
+ for i in range(4):
+  var d=Vector2.RIGHT.rotated(i*PI*.5)
+  var a=Vector2(640,360)+d*gap
+  draw_line(a,a+d*7,INK,5)
+  draw_line(a,a+d*7,color,2)
+  if root.confirm>0:
+   var v=d.rotated(.785)
+   draw_line(Vector2(640,360)+v*9,Vector2(640,360)+v*17,Color("ff4949"),3)
+ draw_circle(Vector2(640,360),2.2,color)
+ var secs=maxi(0,ceili(s.nextBoss-s.time))
+ label("ЭТАП  %d / %s    •    +%d ИСКР"%[s.cleared+1,"∞" if s.endless else ("3" if s.long else "1"),root.career.earned],640,107,14,YELLOW,1,4)
+ if root.chain_time>0 and not s.window:
+  label("СВЯЗКА  ×%d"%root.chain_count,640,207,30,MINT,1,7)
+ if s.window>0:
+  var near=false
+  for q in s.players:
+   if q.id in s.chain and Vector2(q.x-p.x,q.z-p.z).length()<=22:near=true
+  var tip="ЖДЁМ ДРУЗЕЙ" if p.id in s.chain else ("НАЖМИ Q" if near else "СБЛИЗЬТЕСЬ ДО 22 М")
+  slab(416,191,448,49,INK)
+  label("СВЯЗКА ×%d    %s    %.1f с"%[s.chain.size(),tip,s.window],640,219,18,MINT,1)
+  bar(429,227,422,8,s.window/4,MINT)
+ elif s.players.size()>1 and p.cd<=0:
+  label("Q    Начни связку с друзьями",640,699,14,MINT,1,4)
+ slab(557,20,166,67,Color("15132abb"))
+ label("%02d:%02d"%[secs/60,secs%60] if secs else "БУРЯ",640,57,34,PAPER,1,5)
+ label("ДО БОССА" if secs else BOSSES[int(s.cleared)%3],640,77,13,YELLOW,1)
+ for e in s.enemies:
+  if e[1]==3:bar(405,114,470,20,e[4]/e[5],Color("fc425a"))
+ radar()
+ slab(26,605,309,80,PANEL)
+ label("%d / %d ОЗ"%[p.hp,p.max],43,634,18,MINT)
+ label("%d ПОБЕД"%p.ko,318,634,15,YELLOW,2)
+ bar(42,648,276,22,p.hp/p.max,Color("ff4155"))
+ slab(383,619,514,64,PANEL)
+ label("%.1f м/с   •   %d°   %s"%[p.velocity,p.slope,"СКОЛЬЖЕНИЕ" if p.slide else ("×%d"%p.hops if p.hops else "")],406,670,13,MINT if p.slide else DIM)
+ if s.modifier:label(["","БЫСТРЫЕ ВРАГИ","МЕТЕОРЫ","СТАЯ ТАРАНОВ"][int(s.modifier)],640,133,14,Color("ff9768"),1,4)
+ if p.spring:label("ПРОБЕЛ   •   Прыжок на волне",640,402,17,YELLOW,1,5)
+ elif p.air and not p.slamCD and not p.dive:label("CTRL   •   Удар о землю",640,402,15,PAPER,1,4)
+ elif p.slope>=5 and not p.slide and not p.air:label("CTRL   •   Спуск",640,402,15,MINT,1,4)
+ label("Лавка   •   %d золота"%p.gold,1158,265,16,Color("ffad50"),1,4)
+ for k in range(6):
+  if p.items[k]:label(ITEMS[k]+"  ×%d"%p.items[k],1249,291+20*k,14,YELLOW,2,4)
+ label("SHIFT   "+("%.1f"%p.dash if p.dash>0 else "РЫВОК"),406,646,17,YELLOW)
+ label("Q   "+("%.1f"%p.cd if p.cd>0 else ["ИМПУЛЬС","ЩИТ","ЛЕЧЕНИЕ","ВИХРЬ","СБРОС","ОБВАЛ","ЗАРЯД"][int(p.hero)]),656,659,18,MINT)
+ label("ЛКМ   Огонь    /    ПКМ   Прицел    /    Esc",1251,685,14,PAPER,2,4)
+ label("%d реликвий    /    %d комбо"%[p.relics,p.combo],1251,655,16,YELLOW,2,4)
+ var hint=""
+ if p.get("target",0):hint="SHIFT    Создать нить"
+ for l in s.links:
+  if l.b==p.id:hint="SHIFT    Ответный разряд!"
+ for a in s.sites:
+  var d=Vector2(a[1]-p.x,a[2]-p.z).length()
+  if a[0]==3 and d<4 and (root.mapid!=3 or abs(root.world.height(a[1],a[2])-p.y)<2.7):
+   var k=int(a[5])
+   hint=ITEMS[k]+"   /   "+EFFECT[k]+("   МАКС." if p.items[k]>=3 else "    B   Купить за %d"%[25+35*p.items[k]])
+  if d<7 and not a[4] and a[0]==1:
+   hint="Святилище   /   Соберитесь в кругу   %d%%"%int(a[3]*100)
+ for q in s.players:
+  if q.id!=p.id and q.online and q.hp<=0 and Vector2(q.x-p.x,q.z-p.z).length()<3.6:hint="Держи E    Спасти друга    %d%%"%int(100*q.help/(2-.25*s.talents[1]))
+ if p.hp<=0:hint="Ты повержен    /    F   Позвать на помощь"
+ if s.paused:hint="Ждём возвращения союзника"
+ if hint!="":label(hint,640,479,19,YELLOW,1,6)
+ if p.offer.size():label("R   Заменить   ×%d    /    Осталось выборов   %d"%[p.rerolls,p.pending],640,613,14,PAPER,1,4)
+ for i in range(p.offer.size()):
+  var k=int(p.offer[i])
+  var x=249+263*i
+  slab(x,501,254,93,Color(TINT[k-9]) if k>=9 else YELLOW)
+  if k>=9:icon(gears[k-9],x+202,510,40)
+  slab(x+3,504,248,87,INK)
+  label(str(i+1)+"    "+PERKS[k],x+16,541,19,YELLOW)
+  label(INFO[k],x+16,570,15,PAPER)
+  clicks.append([Rect2(x,501,254,93),"pick"+str(i)])
+ for hit in root.numbers:
+  if not root.cam.is_position_behind(hit[0]):
+   var a=root.cam.unproject_position(hit[0])
+   label(str(hit[1]),a.x,a.y-hit[2]*78,23,YELLOW,1,5)
+
+func radar():
+ var center=Vector2(1158,124)
+ var p=root.me
+ draw_circle(center,95,PANEL)
+ draw_arc(center,93,0,TAU,48,Color("9389a3"),2.0)
+ for a in root.state.sites:
+  if a[4]:continue
+  var off=Vector2(a[1]-p.x,a[2]-p.z).rotated(root.yaw)*1.17
+  if off.length()<88:draw_circle(center+off,4.1,[YELLOW,MINT,Color("bb95ff"),Color("ff8427")][int(a[0])])
+ for e in root.state.enemies:
+  var off=Vector2(e[2]-p.x,e[3]-p.z).rotated(root.yaw)*1.17
+  if off.length()<88:draw_circle(center+off,4 if e[1]==3 else 2.2,Color("ff5465"))
+ for q in root.state.players:
+  if q.id!=p.id:draw_circle(center+(Vector2(q.x-p.x,q.z-p.z).rotated(root.yaw)*1.17).limit_length(86),5,PAPER)
+ draw_colored_polygon(PackedVector2Array([center+Vector2(0,-9),center+Vector2(6,6),center+Vector2(0,3),center+Vector2(-6,6)]),PAPER)
+ label("Сундук",1086,237,13,YELLOW,1,4)
+ label("Алтарь",1157,237,13,MINT,1,4)
+ label("Прыжок",1227,237,13,Color("c8a5ff"),1,4)
+
+func result():
+ box(0,0,1280,720,Color("10102abd"))
+ slab(262,108,756,515,INK,18)
+ label("+%d ИСКР    /    СВЯЗКИ  %d    /    БОССЫ  %d"%[root.career.earned,root.state.bonds,root.state.cleared],640,449,18,MINT,1)
+ label("БУРЯ УКРОЩЕНА" if root.phase=="won" else "ОТРЯД ПАЛ",640,190,48,YELLOW,1)
+ label("Уровень %d     /     Время %d сек."%[root.state.level,root.state.time],640,226,19,DIM,1)
+ var i=0
+ for p in root.state.players:
+  label(p.name,304,280+i*49,19,Color(HUES[int(p.hero)]))
+  label("%d урона   /   %d спас.   /   %d комбо"%[p.damage,p.saves,p.combo],969,280+i*49,17,PAPER,2)
+  i+=1
+ button("lobby","ВЕРНУТЬСЯ В ЛОББИ" if root.is_host() else "ЖДЁМ ВЕДУЩЕГО",414,470,452,57,true,root.is_host())
+ button("leave","ВЫЙТИ",414,548,452,39)
+
+
+func book():
+ var c=root.career
+ box(0,0,1280,720,Color("0c1024e9"))
+ var tabs=["talents","mastery","tasks","settings"]
+ for i in range(4):
+  button("page_"+tabs[i],["КУЗНИЦА","МАСТЕРСТВО","ИСПЫТАНИЯ","НАСТРОЙКИ"][i],62+i*198,34,186,45,root.page==tabs[i],true,16)
+ label("%d ИСКР"%c.funds,958,65,21,YELLOW,1)
+ button("page_main","НАЗАД",1061,34,155,45)
+ if root.page=="talents":
+  label("Постоянные улучшения",62,146,37)
+  label("Для всех героев   /   до 5 рангов",1212,143,17,MINT,2)
+  for i in range(9):
+   var x=62+(i%3)*390
+   var y=177+int(i/3)*156
+   var rank=c.ranks[i]
+   var col=[Color("ff775c"),Color("7be1fb"),MINT][int(i/3)]
+   slab(x,y,374,141,Color("2c2b47"))
+   box(x,y+12,5,117,col)
+   icon([badges[2],gears[0],gears[3],badges[3],badges[4],gears[7],gears[5],badges[1],gears[4]][i],x+16,y+14,49)
+   label(c.TRAITS[i],x+79,y+38,21,col)
+   label(c.DESC[i],x+79,y+63,15,PAPER)
+   for j in range(5):slab(x+22+j*33,y+94,28,16,col if j<rank else INK,3)
+   button("buy"+str(i),"МАКС." if rank==5 else "%d ИСКР"%c.price(i),x+211,y+84,143,36,true,rank<5 and c.funds>=c.price(i),15)
+  label("Искры сохраняются даже после поражения. Улучшения действуют со следующего забега.",62,683,16,DIM)
+ elif root.page=="mastery":
+  for j in range(2):
+   var x=62+j*585
+   label(["Герои","Стартовое оружие"][j],x,139,28,MINT)
+   var arr=[c.heroes,c.arms][j]
+   for i in range(arr.size()):
+    var y=167+i*56
+    var rank=c.rank_of(arr[i])
+    var need=60*(rank+1)*(rank+1)
+    slab(x,y,563,49,Color("292942"))
+    icon(badges[i] if not j else gears[i],x+7,y+3,43)
+    label(NAMES[i] if not j else PERKS[9+i].to_upper(),x+63,y+30,16)
+    label("РАНГ %d"%rank,x+198,y+30,14,YELLOW)
+    bar(x+280,y+20,144,10,1.0 if rank>=10 else float(arr[i]-60*rank*rank)/(need-60*rank*rank),MINT)
+    label("МАКС." if rank>=10 else "%d / %d"%[arr[i],need],x+546,y+30,14,DIM,2)
+  label("За ранг героя   +2 ОЗ и +1,5% урона",62,651,16,MINT)
+  label("За ранг оружия   +2,5% урона. На 10-м старт со II уровня.",647,651,15,MINT)
+  label("Опыт дают время в бою, победы над врагами и спасения. Прогресс хранится на этом ПК.",62,691,15,DIM)
+ elif root.page=="tasks":
+  label("Испытания",62,146,37)
+  label("Награды начисляются автоматически",1210,143,17,MINT,2)
+  for i in range(8):
+   var x=62+(i%2)*585
+   var y=173+int(i/2)*120
+   var n=mini(c.stats[c.KEYS[i]],c.NEED[i])
+   slab(x,y,562,106,Color("282943"))
+   label(c.TASKS[i],x+21,y+32,21)
+   label("ГОТОВО" if n==c.NEED[i] else "+%d ИСКР"%c.PRIZE[i],x+540,y+32,17,MINT if n==c.NEED[i] else YELLOW,2)
+   label(c.WHY[i],x+21,y+62,16,DIM)
+   label("%d / %d"%[n,c.NEED[i]],x+540,y+62,16,PAPER,2)
+   bar(x+21,y+77,519,11,float(n)/c.NEED[i],MINT)
+  label("Победа в экспедиции на предельном риске открывает следующий ранг. За каждый ранг риска даём +25% искр.",62,684,15,DIM)
+ else:
+  label("Настройки",62,146,37)
+  var opt=root.options
+  var values=[str(opt[0]),"ВЫКЛ" if root.muted else str(opt[1]*10)+"%",str(opt[2])+"°",str([60,90,120,165,240][opt[3]])]
+  for i in range(4,7):values.append("ВКЛ" if opt[i] else "ВЫКЛ")
+  for i in range(7):
+   var y=174+i*68
+   slab(62,y,724,60,Color("262842"))
+   label(["Чувствительность мыши","Громкость эффектов","Угол обзора","Лимит кадров","Тени","Частицы","Полный экран"][i],84,y+36,19)
+   button("opt%d-"%i,"−",530,y+7,47,41)
+   label(values[i],645,y+37,19,YELLOW,1)
+   button("opt%d+"%i,"+",715,y+7,47,41)
+  slab(814,174,402,466,INK)
+  label("СВЯЗКИ ОТРЯДА",843,217,23,MINT)
+  var lines=["Примените Q рядом друг с другом","за 4 секунды. Дистанция до 22 м.","","Искра, Вихрь и Гранит","усиливают общий удар.","Оплот и Росток лечат отряд.","Кодекс и Кремень заряжают","оружие и возвращают рывки.","","Трое поднимают павших.","Четверо поражают всю арену","и полностью лечат команду."]
+  for i in range(lines.size()):label(lines[i],843,259+29*i,16,PAPER if i<9 else YELLOW)
+  label("Изменения сохраняются сразу.   M   Звук     /     F11   Полный экран",62,682,16,DIM)
+
