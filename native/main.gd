@@ -1,7 +1,7 @@
 extends Node3D
 const Land=preload("res://land.gd")
 const Hud=preload("res://hud.gd")
-const ENDPOINT="wss://play.elycraft.ru:8443/native6"
+const ENDPOINT="wss://play.elycraft.ru:8443/native7"
 var cam=Camera3D.new()
 var hud=Hud.new()
 var phase="home"
@@ -46,6 +46,8 @@ var people={}
 var mobs={}
 var portals=[]
 var gems=[]
+var pair_until=0
+var pair_list=[]
 var mix_timer=0.0
 var mix_id=-1
 var bank=0.0
@@ -401,7 +403,7 @@ func dial(code):
  phase="dial"
  var username=hud.nickname.text.strip_edges()
  if username=="":username="Странник"
- pending={"t":"join","version":6,"endless":endless,"long":expedition,"tier":tier,"build":career.loadout(hero,weapon),"name":username,"hero":hero,"weapon":weapon,"code":code,"map":mapid}
+ pending={"t":"join","version":7,"endless":endless,"long":expedition,"tier":tier,"build":career.loadout(hero,weapon),"name":username,"hero":hero,"weapon":weapon,"code":code,"map":mapid}
  handshake()
 
 func handshake():
@@ -467,6 +469,7 @@ func handle(msg):
   print("PHASE ",phase," MEMBERS ",state.players.size()," MAP ",mapid)
   set_menu(false)
   if phase=="play":
+   pair_until=0
    chain_time=0.0
    career.begin()
    yaw=0.0
@@ -735,6 +738,17 @@ func event(f):
    hud.flash("СВЯТИЛИЩЕ   /   Отряд восстановлен!   +15 ОЗ")
    beep(670,.64)
   "stage":hud.flash("ЭТАП %d   /   Сундуки и святилища восстановлены"%f[1])
+  "rank":
+   hud.flash("СЫГРАННОСТЬ   /   "+["","РАДИУС","ИМПУЛЬС","РИТМ"][int(f[1])])
+   beep(1020,.45)
+  "pair":
+   if qa:print("HERO PAIR ",f[3])
+   if seat.id==f[1] or seat.id==f[2]:
+    if Time.get_ticks_msec()>pair_until:pair_list.clear()
+    pair_until=Time.get_ticks_msec()+3000
+    if not pair_list.has(int(f[3])):pair_list.append(int(f[3]))
+    if people.has(f[1]) and people.has(f[2]):
+     beam(people[f[1]].position+Vector3.UP,people[f[2]].position+Vector3.UP,"ffcf42",.32,.19)
   "fusion":
    chain_count=int(f[2])
    chain_time=2.25

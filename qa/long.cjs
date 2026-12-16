@@ -1,6 +1,6 @@
 const {Room}=require('../native-server/game')
 for(let map=0;map<4;map++){
- const r=new Room();r.map=map;r.long=true;r.version=6
+ const r=new Room();r.map=map;r.long=true;r.version=7
  for(let i=0;i<4;i++)r.add('p'+i,[0,1,2,6][i],i*2)
  for(const p of r.players)r.profile(p,Array(11).fill(2));r.start()
  for(let i=0;i<30*1300&&r.phase==='play';i++){
