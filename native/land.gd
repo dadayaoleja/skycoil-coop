@@ -334,7 +334,7 @@ func build(mapid,preview=false):
    stamp("drum",leaves[biome],q,Vector3(16,.6,16))
    if i%4==0:arch(q,.72)
    else:tree(q,4)
-  if biome==0:mill(Vector3(-5,-6,-15),1.17)
+  if biome==0:mill(Vector3(-11,-6,-15),1.17)
   else:arch(Vector3(-9,-4,-16),1.14)
   tree(Vector3(5,0,-6),3.4)
   spire(Vector3(2.77,0,-2.04),2.33)

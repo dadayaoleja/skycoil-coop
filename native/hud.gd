@@ -11,7 +11,13 @@ const TEAM=["Разряд","Опека","Поток"]
 const ITEMS=["Ярость","Крыло","Клык","Метеор","Панцирь","Компас"]
 const EFFECT=["+13% урона","+12% урона в воздухе","+3 ОЗ за 7 побед","Усилить удар о землю","Дольше неуязвимость","+3 м к сбору опыта"]
 const BOSSES=["КРАСНЫЙ ЦАРЬ","ЛЕДЯНОЙ ШИП","ОКО БЕЗДНЫ"]
+const FAMILY=["Пламя","Ветер","Лёд","Гроза"]
+const MIX=["Огненный вихрь","Тёплый туман","Перегрузка","Метель","Попутный ветер","Ледяной щит"]
+const MIX_FX=["Взрыв по площади","Заморозка и лечение","Удар в одну цель","Стяжка и заморозка","Разгон и ускорение Q","Защита и цепной удар"]
+const MIX_COLOR=["ff9240","82fff1","ffe356","a6cdff","afff67","b191ff"]
+const PAIRS=[[-1,0,1,2],[0,-1,3,4],[1,3,-1,5],[2,4,5,-1]]
 var gears=[]
+var faces=[]
 const INFO=["Урон +24%","Частота атак +19%","Здоровье +30","Скорость +1,1","Ускорить перезарядку","Радиус +2 м","Усилить нить","Лечение за победу","Ещё одна цель","Огненный взрыв","Удар по линии","Заморозка вокруг","Цепная молния","Луч по сильной цели","Залп огоньков","Урон и лечение","Стягивает врагов"]
 const INK=Color("17162c")
 const PAPER=Color("fff9e9")
@@ -37,6 +43,7 @@ func _ready():
  mouse_filter=Control.MOUSE_FILTER_IGNORE
  for i in range(8):gears.append(load("res://assets/gear%d.svg"%i))
  for i in range(7):
+  faces.append(load("res://assets/face%d.png"%i))
   badges.append(load("res://assets/badge%d.svg"%i))
  var gradient=Gradient.new()
  gradient.colors=PackedColorArray([Color("101024fd"),Color("17152df6"),Color("16142bcc"),Color("14182c00")])
@@ -97,14 +104,24 @@ func slab(x,y,w,h,c,cut=8):
 func button(id,s,x,y,w,h,hot=false,enabled=true,size=19):
  var rect=Rect2(x,y,w,h)
  var hover=rect.has_point(get_local_mouse_position()) and enabled and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED
- var color=YELLOW if hot else Color("373853")
+ var color=Color("ffb526") if hot else Color("42416a")
  if hover:color=color.lightened(.19)
  if not enabled:color=Color("2a2a44")
- slab(x,y+5,w,h,Color("a55225") if hot and enabled else Color("0b0d20"))
- slab(x,y,w,h,color)
+ if hover:y-=2
+ frame(x,y,w,h,color,Color("ffe16b") if hot and enabled else Color("7775a2"))
+ if hover:
+  box(x+7,y+8,4,h-16,PAPER)
+  box(x+w-11,y+8,4,h-16,PAPER)
  if enabled:clicks.append([rect,id])
  label(s,x+w*.5,y+h*.5+size*.36,size,INK if hot and enabled else (PAPER if enabled else DIM),1)
 
+func frame(x,y,w,h,c,edge=Color("63618b")):
+ box(x-4,y,w+8,h+4,INK)
+ box(x,y-4,w,h+12,INK)
+ box(x-1,y,w+2,h,edge)
+ box(x+3,y+4,w-6,h-7,c)
+ box(x+3,y+h-7,w-6,6,Color(0,0,0,.28))
+ box(x+7,y+2,w-14,2,Color(1,1,1,.25))
 func click(pos):
  for b in clicks:
   if b[0].has_point(pos):
@@ -119,7 +136,8 @@ func icon(tex,x,y,w):
  draw_texture_rect(tex,Rect2(x,y,w,w),false)
 func _draw():
  clicks=[]
- if root.phase=="home" and root.page in ["talents","mastery","tasks","settings"]:book()
+ if root.phase=="home" and root.page=="main":title_screen()
+ elif root.phase=="home" and root.page in ["talents","mastery","tasks","settings"]:book()
  elif root.phase in ["home","dial","lobby"]:front()
  elif root.phase=="play":fight()
  else:result()
@@ -136,18 +154,19 @@ func _draw():
   button("resume","ПРОДОЛЖИТЬ",411,453,458,52,true)
   button("leave","ВЫЙТИ ИЗ КОМНАТЫ" if root.phase!="home" else "ЗАКРЫТЬ ИГРУ",411,523,458,48)
   if root.phase=="play":label("Бой идёт, пока открыто меню",640,609,15,YELLOW,1)
- if Time.get_ticks_msec()<until and note!="":
+ if Time.get_ticks_msec()<until and note!="" and not (root.phase=="play" and guide_open()):
   var w=mini(1190,int(FONT.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x)+50)
-  var y=137 if root.phase=="play" else 27
-  slab(640-w*.5,y,w,42,INK)
-  label(note,640,y+28,18,YELLOW,1)
+  var y=140 if root.phase=="play" else 27
+  if root.phase=="play":label(note,640,y+19,15,YELLOW,1,5)
+  else:
+   slab(640-w*.5,y,w,42,INK)
+   label(note,640,y+28,18,YELLOW,1)
 
 func front():
  draw_texture_rect(cover,Rect2(0,0,849,720),false)
  var id=root.hero
  var mid=root.mapid
  var c=Color(HUES[id])
- var main=root.phase=="home" and root.page=="main"
  if root.phase=="lobby":
   label(("БЕЗДНА" if root.state.endless else "ЭКСПЕДИЦИЯ" if root.state.long else "ШТУРМ")+"    •    СЛОЖНОСТЬ "+str(int(root.state.tier)),70,49,15,YELLOW)
   label("ОТРЯД    /    %d ИЗ 4"%root.state.players.size(),70,85,19,MINT)
@@ -158,13 +177,23 @@ func front():
    slab(70,y,405,49,Color("242442"))
    if i<root.state.players.size():
     var p=root.state.players[i]
-    icon(badges[int(p.hero)],80,y+4,40)
+    icon(faces[int(p.hero)],80,y+4,40)
     label(p.name.left(12),132,y+22,16,PAPER)
     label(["УРОН","ЛЕЧЕНИЕ","ЛЕЧЕНИЕ","УРОН","ЗАРЯД","УРОН","ЗАРЯД"][int(p.hero)]+"   •   "+PERKS[9+int(p.starter)],132,y+40,12,Color(HUES[int(p.hero)]))
     label("НЕТ СВЯЗИ" if not p.online else ("ВЕДУЩИЙ" if p.id==root.state.host else "ГОТОВ"),460,y+30,13,YELLOW if p.id==root.state.host else MINT,2)
    else: label("+    Ждём друга",90,y+31,16,DIM)
   map_picker(482,root.is_host())
   label("Q   Вместе за 4 секунды   •   Радиус 22 м",270,694,15,MINT,1)
+  var row=0
+  for ally in root.state.players:
+   if ally.id==root.seat.id:continue
+   var mix=PAIRS[root.weapon%4][int(ally.starter)%4]
+   var y=143+row*90
+   frame(513,y,241,73,Color("1a1a32ee"))
+   label(ally.name.left(12)+"   +   "+FAMILY[int(ally.starter)%4],525,y+22,13,DIM)
+   label(MIX[mix] if mix>=0 else "Резонанс",525,y+43,17,Color(MIX_COLOR[mix]) if mix>=0 else MINT)
+   label(MIX_FX[mix] if mix>=0 else "Возьми другую стихию",525,y+61,13,PAPER)
+   row+=1
   button("start","НАЧАТЬ ЗАБЕГ" if root.is_host() else "ЖДЁМ ВЕДУЩЕГО",70,550,407,58,true,root.is_host(),22)
   button("leave","ПОКИНУТЬ КОМНАТУ",70,626,407,39,false,true,15)
  else:
@@ -176,17 +205,8 @@ func front():
   label("ХВАТ",0,77,95,YELLOW,0,7)
   icon(bolt,268,-21,114)
   draw_set_transform(Vector2.ZERO)
-  if not main:map_picker(290,true)
- if main:
-  var crr=root.career
-  button("page_setup","ИГРАТЬ",70,288,407,62,true,true,26)
-  button("page_talents","КУЗНИЦА     /     %d искр"%crr.funds,70,370,407,51)
-  button("page_mastery","МАСТЕРСТВО",70,435,202,49,false,true,16)
-  button("page_tasks","ИСПЫТАНИЯ",284,435,193,49,false,true,16)
-  button("page_settings","НАСТРОЙКИ",70,499,407,49)
-  button("leave","ВЫЙТИ",70,563,407,45,false,true,16)
-  label("ПОБЕДЫ   %d      /      РЕКОРД   УР. %d"%[crr.stats.wins,crr.stats.best],73,652,15,MINT)
- elif root.phase!="lobby":
+  map_picker(290,true)
+ if root.phase!="lobby":
   label("ТВОЁ ИМЯ",73,383,14,DIM)
   button("create","СОЗДАТЬ КОМНАТУ",70,460,407,62,true,root.phase=="home",22)
   button("join","ВОЙТИ",308,545,169,46)
@@ -194,7 +214,7 @@ func front():
   button("tier","РИСК  +%d"%root.tier,341,616,136,41,false,true,15)
   if root.phase=="dial":
    label("Подключение к серверу…",72,426,22,YELLOW)
- if root.phase=="home" and not main:button("page_main","НАЗАД",1051,28,170,44)
+ if root.phase=="home" :button("page_main","НАЗАД",1051,28,170,44)
  else:button("menu","УПРАВЛЕНИЕ",1051,28,170,44,false,true,15)
  if id==6 and root.phase=="home":
   button("skin","МОЙ PNG",1060,114,156,37,false,true,15)
@@ -207,6 +227,7 @@ func front():
  icon(gears[g],538,37,47)
  label(PERKS[g+9].to_upper(),590,59,18,Color(TINT[g]))
  label(INFO[g+9],590,80,13,PAPER)
+ label("СТИХИЯ    "+FAMILY[g%4].to_upper(),644,118,15,Color(TINT[g]),1,5)
  slab(611,501,612,188,Color("15152de9"),15)
  label(NAMES[id],917,547,34,c,1)
  label(ROLES[id],917,576,16,PAPER,1)
@@ -216,10 +237,10 @@ func front():
   var hi=rect.has_point(get_local_mouse_position())
   slab(x,596,74,70,c if i==id else (Color("696184") if hi else Color("383750")))
   slab(x+3,599,68,64,INK if i==id else Color("2b2b48"))
-  icon(badges[i],x+8,602,58)
+  icon(faces[i],x+8,602,58)
   clicks.append([rect,"hero"+str(i)])
  label("A / D    •    ВЫБОР ГЕРОЯ      /      РАНГ  %d"%root.career.rank_of(root.career.heroes[id]),916,482,14,PAPER,1,4)
- if root.phase=="home":label("0.5     /     БОССОВ В БЕЗДНЕ   %d"%root.career.stats.get("wave",0),71,690,13,Color("928fb0"))
+ if root.phase=="home":label("0.6     /     БОССОВ В БЕЗДНЕ   %d"%root.career.stats.get("wave",0),71,690,13,Color("928fb0"))
 
 func map_picker(y,enabled):
  button("map-","<",70,y,44,51,false,enabled)
@@ -234,14 +255,15 @@ func fight():
  if hurt>0:
   draw_rect(Rect2(0,0,1280,720),Color(1,.11,.15,hurt*.73),false,26)
  bar(0,0,1280,14,s.xp/s.goal,Color("61d1ff"))
- slab(22,24,200,37,PANEL)
+ frame(24,25,212,33,INK)
  label("УР. %d    %d / %d"%[s.level,s.xp,s.goal],36,50,17,YELLOW)
  var n=0
  var tags=[]
  for q in s.players:
   var y=70+n*53
-  slab(22,y,220,48,PANEL)
-  icon(badges[int(q.hero)],29,y+5,38)
+  box(20,y-1,219,48,Color("111328b5"))
+  box(20,y-1,4,48,Color(HUES[int(q.hero)]))
+  icon(faces[int(q.hero)],29,y+5,38)
   label(q.name.left(11) if q.online else "НЕТ СВЯЗИ",72,y+21,15,PAPER)
   label("Q" if q.cd<=0 else str(ceili(q.cd)),229,y+21,13,MINT if q.cd<=0 else DIM,2)
   bar(72,y+27,155,12,q.hp/q.max,Color(HUES[int(q.hero)]))
@@ -258,11 +280,11 @@ func fight():
    tags.append(v)
    label(("SOS  " if not q.hp else ("!  " if q.ping else ""))+q.name.left(10)+" "+str(int(Vector2(p.x-q.x,p.z-q.z).length()))+"м",v.x,v.y,15,MINT if q.hp else YELLOW,1,5)
  var ty=73+n*53
- slab(22,ty,220,48,PANEL)
+ frame(22,ty,220,48,PANEL)
  label("ОТРЯД   %d / %d"%[s.energy,s.teamGoal],34,ty+20,15,YELLOW)
  bar(33,ty+27,198,12,s.energy/s.teamGoal,YELLOW)
  if s.ballot>0:
-  slab(22,ty+50,220,120,INK)
+  frame(22,ty+50,220,120,INK)
   label("ГОЛОС   %d с"%ceil(s.ballot),34,ty+72,16,YELLOW)
   for i in range(3):
    if s.talents[i]>=4:
@@ -275,11 +297,16 @@ func fight():
  for i in range(p.gear.size()):
   var g=int(p.gear[i][0])
   var x=29+i*63
-  slab(x,539,57,58,INK)
+  frame(x,539,57,58,INK)
   icon(gears[g],x+2,540,51)
   label(str(int(p.gear[i][1])),x+43,592,18,Color(TINT[g]),1,5)
  if p.wall:label("ПРОБЕЛ   /   ОТТОЛКНУТЬСЯ",640,432,16,YELLOW,1,5)
  elif root.mapid==3 and s.time<12:label("Прыгай на стену для бега    /    Ctrl в воздухе — удар",640,445,15,PAPER,1,4)
+ if root.mix_timer>0:
+  var k=root.mix_id
+  label(MIX[k].to_upper(),1243,464,19,Color(MIX_COLOR[k]),2,5)
+  label(MIX_FX[k],1243,485,14,PAPER,2,4)
+ if p.tailwind>0:label("РАЗГОН   %.1f"%p.tailwind,760,672,13,MINT,1)
  var gap=9+root.recoil*9-root.zoom*3
  var color=YELLOW if root.aim_target else PAPER
  for i in range(4):
@@ -293,29 +320,29 @@ func fight():
  draw_circle(Vector2(640,360),2.2,color)
  var secs=maxi(0,ceili(s.nextBoss-s.time))
  label("ЭТАП  %d / %s    •    +%d ИСКР"%[s.cleared+1,"∞" if s.endless else ("3" if s.long else "1"),root.career.earned],640,107,14,YELLOW,1,4)
- if root.chain_time>0 and not s.window:
-  label("СВЯЗКА  ×%d"%root.chain_count,640,207,30,MINT,1,7)
+ if root.chain_time>0 and not s.window and (Time.get_ticks_msec()>=until or not note.begins_with("СВЯЗКА")):
+  label("×%d"%root.chain_count,640,207,30,MINT,1,7)
  if s.window>0:
   var near=false
   for q in s.players:
    if q.id in s.chain and Vector2(q.x-p.x,q.z-p.z).length()<=22:near=true
   var tip="ЖДЁМ ДРУЗЕЙ" if p.id in s.chain else ("НАЖМИ Q" if near else "СБЛИЗЬТЕСЬ ДО 22 М")
-  slab(416,191,448,49,INK)
+  frame(416,191,448,49,INK)
   label("СВЯЗКА ×%d    %s    %.1f с"%[s.chain.size(),tip,s.window],640,219,18,MINT,1)
   bar(429,227,422,8,s.window/4,MINT)
  elif s.players.size()>1 and p.cd<=0:
   label("Q    Начни связку с друзьями",640,699,14,MINT,1,4)
- slab(557,20,166,67,Color("15132abb"))
+ frame(557,20,166,67,Color("15132abb"))
  label("%02d:%02d"%[secs/60,secs%60] if secs else "БУРЯ",640,57,34,PAPER,1,5)
  label("ДО БОССА" if secs else BOSSES[int(s.cleared)%3],640,77,13,YELLOW,1)
  for e in s.enemies:
   if e[1]==3:bar(405,114,470,20,e[4]/e[5],Color("fc425a"))
  radar()
- slab(26,605,309,80,PANEL)
+ frame(26,605,309,80,PANEL)
  label("%d / %d ОЗ"%[p.hp,p.max],43,634,18,MINT)
  label("%d ПОБЕД"%p.ko,318,634,15,YELLOW,2)
  bar(42,648,276,22,p.hp/p.max,Color("ff4155"))
- slab(383,619,514,64,PANEL)
+ frame(383,619,514,64,PANEL)
  label("%.1f м/с   •   %d°   %s"%[p.velocity,p.slope,"СКОЛЬЖЕНИЕ" if p.slide else ("×%d"%p.hops if p.hops else "")],406,670,13,MINT if p.slide else DIM)
  if s.modifier:label(["","БЫСТРЫЕ ВРАГИ","МЕТЕОРЫ","СТАЯ ТАРАНОВ"][int(s.modifier)],640,133,14,Color("ff9768"),1,4)
  if p.spring:label("ПРОБЕЛ   •   Прыжок на волне",640,402,17,YELLOW,1,5)
@@ -325,8 +352,8 @@ func fight():
  for k in range(6):
   if p.items[k]:label(ITEMS[k]+"  ×%d"%p.items[k],1249,291+20*k,14,YELLOW,2,4)
  label("SHIFT   "+("%.1f"%p.dash if p.dash>0 else "РЫВОК"),406,646,17,YELLOW)
- label("Q   "+("%.1f"%p.cd if p.cd>0 else ["ИМПУЛЬС","ЩИТ","ЛЕЧЕНИЕ","ВИХРЬ","СБРОС","ОБВАЛ","ЗАРЯД"][int(p.hero)]),656,659,18,MINT)
- label("ЛКМ   Огонь    /    ПКМ   Прицел    /    Esc",1251,685,14,PAPER,2,4)
+ label("Q   "+("%.1f"%p.cd if p.cd>0 else ["ИМПУЛЬС","ЩИТ","ЛЕЧЕНИЕ","ВИХРЬ","СБРОС","ОБВАЛ","ЗАРЯД"][int(p.hero)]),656,647,17,MINT)
+ label("ЛКМ   Огонь    /    ПКМ   Прицел    /    TAB   Стихии    /    Esc",1251,708,14,PAPER,2,4)
  label("%d реликвий    /    %d комбо"%[p.relics,p.combo],1251,655,16,YELLOW,2,4)
  var hint=""
  if p.get("target",0):hint="SHIFT    Создать нить"
@@ -348,9 +375,8 @@ func fight():
  for i in range(p.offer.size()):
   var k=int(p.offer[i])
   var x=249+263*i
-  slab(x,501,254,93,Color(TINT[k-9]) if k>=9 else YELLOW)
+  frame(x+2,501,250,87,INK,Color(TINT[k-9]) if k>=9 else YELLOW)
   if k>=9:icon(gears[k-9],x+202,510,40)
-  slab(x+3,504,248,87,INK)
   label(str(i+1)+"    "+PERKS[k],x+16,541,19,YELLOW)
   label(INFO[k],x+16,570,15,PAPER)
   clicks.append([Rect2(x,501,254,93),"pick"+str(i)])
@@ -358,12 +384,45 @@ func fight():
   if not root.cam.is_position_behind(hit[0]):
    var a=root.cam.unproject_position(hit[0])
    label(str(hit[1]),a.x,a.y-hit[2]*78,23,YELLOW,1,5)
+ if guide_open():
+  clicks=[]
+  combo_guide()
+
+func guide_open():
+ return not root.pause and (Input.is_physical_key_pressed(KEY_TAB) or (root.qa and root.args.has("--guide")))
+
+func combo_guide():
+ box(0,0,1280,720,Color(0,0,0,.42))
+ frame(237,60,806,588,Color("201d37"),YELLOW)
+ label("СИЛА ОТРЯДА",640,112,36,YELLOW,1,5)
+ label("Ударьте по одной цели разными стихиями за 1,4 секунды",640,145,18,PAPER,1)
+ for i in range(4):
+  var x=263+i*193
+  icon(gears[i],x,166,32)
+  icon(gears[i+4],x+30,166,32)
+  label(FAMILY[i],x+69,190,18,Color(TINT[i]))
+ for i in range(4):
+  for j in range(i+1,4):
+   var k=PAIRS[i][j]
+   var y=213+k*45
+   box(259,y,762,41,Color("34304e") if k%2==0 else Color("2b2844"))
+   label(FAMILY[i]+" + "+FAMILY[j],275,y+27,17,PAPER)
+   label(MIX[k],493,y+27,18,Color(MIX_COLOR[k]))
+   label(MIX_FX[k],730,y+27,17,PAPER)
+ label("Рывок    /    Пройди по следу друга за 1,25 с, чтобы ускориться",640,514,17,MINT,1)
+ label("Кольца    /    Прыгни следом за другом за 4 с и получи 15 золота",640,546,17,MINT,1)
+ label("Удар о землю    /    Приземлитесь рядом за 1,3 с для двойной волны",640,578,17,MINT,1)
+ label("Отпусти TAB, чтобы закрыть    •    Игра продолжается",640,624,16,YELLOW,1)
 
 func radar():
  var center=Vector2(1158,124)
  var p=root.me
  draw_circle(center,95,PANEL)
  draw_arc(center,93,0,TAU,48,Color("9389a3"),2.0)
+ for g in root.state.gates:
+  if p.id in g[3]:continue
+  var v=Vector2(g[0]-p.x,g[1]-p.z).rotated(root.yaw)*1.17
+  if v.length()<88:draw_arc(center+v,4.6,0,TAU,12,YELLOW if g[4] else Color("45ecff"),1.7)
  for a in root.state.sites:
   if a[4]:continue
   var off=Vector2(a[1]-p.x,a[2]-p.z).rotated(root.yaw)*1.17
@@ -382,6 +441,7 @@ func result():
  box(0,0,1280,720,Color("10102abd"))
  slab(262,108,756,515,INK,18)
  label("+%d ИСКР    /    СВЯЗКИ  %d    /    БОССЫ  %d"%[root.career.earned,root.state.bonds,root.state.cleared],640,449,18,MINT,1)
+ label("Реакции   %d     /     Обвалы   %d     /     Кольца   %d"%[root.state.reactions,root.state.duets,root.me.flights],640,606,14,DIM,1)
  label("БУРЯ УКРОЩЕНА" if root.phase=="won" else "ОТРЯД ПАЛ",640,190,48,YELLOW,1)
  label("Уровень %d     /     Время %d сек."%[root.state.level,root.state.time],640,226,19,DIM,1)
  var i=0
@@ -427,7 +487,7 @@ func book():
     var rank=c.rank_of(arr[i])
     var need=60*(rank+1)*(rank+1)
     slab(x,y,563,49,Color("292942"))
-    icon(badges[i] if not j else gears[i],x+7,y+3,43)
+    icon(faces[i] if not j else gears[i],x+7,y+3,43)
     label(NAMES[i] if not j else PERKS[9+i].to_upper(),x+63,y+30,16)
     label("РАНГ %d"%rank,x+198,y+30,14,YELLOW)
     bar(x+280,y+20,144,10,1.0 if rank>=10 else float(arr[i]-60*rank*rank)/(need-60*rank*rank),MINT)
@@ -466,4 +526,67 @@ func book():
   var lines=["Примените Q рядом друг с другом","за 4 секунды. Дистанция до 22 м.","","Искра, Вихрь и Гранит","усиливают общий удар.","Оплот и Росток лечат отряд.","Кодекс и Кремень заряжают","оружие и возвращают рывки.","","Трое поднимают павших.","Четверо поражают всю арену","и полностью лечат команду."]
   for i in range(lines.size()):label(lines[i],843,259+29*i,16,PAPER if i<9 else YELLOW)
   label("Изменения сохраняются сразу.   M   Звук     /     F11   Полный экран",62,682,16,DIM)
+
+
+func title_screen():
+ var c=root.career
+ var id=root.hero
+ var accent=Color(HUES[id])
+ box(0,0,1280,720,Color("0a123119"))
+ # Raised letters with a hand-set baseline and a bolt between words.
+ draw_set_transform(Vector2(678,132),-.034,Vector2(1,1))
+ for j in range(2):
+  var text=["ГРОЗО","ХВАТ"][j]
+  var off=-45 if not j else 44
+  var side=2 if not j else 0
+  var col=Color("fff4c7") if not j else Color("ffcf23")
+  label(text,off,12,105,Color("76242c"),side,20)
+  label(text,off,6,105,Color("df5933"),side,14)
+  label(text,off,0,105,col,side,9)
+ icon(bolt,-55,-92,111)
+ draw_set_transform(Vector2.ZERO)
+ label("ОТ ОДНОГО ДО ЧЕТЫРЁХ ИГРОКОВ",640,199,18,PAPER,1,6)
+ frame(33,36,187,46,Color("30243a"),Color("efad3b"))
+ icon(bolt,42,40,37)
+ label("%d ИСКР"%c.funds,141,66,19,YELLOW,1)
+ label("ВЕРСИЯ  0.6",1245,46,15,PAPER,2,5)
+ # The first three unfinished challenges follow the local profile.
+ frame(36,232,297,297,Color("19172aee"),Color("ad825c"))
+ label("ИСПЫТАНИЯ",57,271,24,YELLOW,0,3)
+ var n=0
+ for i in range(c.NEED.size()):
+  var value=c.stats[c.KEYS[i]]
+  if value>=c.NEED[i]:continue
+  var y=292+73*n
+  label(c.TASKS[i],57,y+13,18,PAPER)
+  label("+%d"%c.PRIZE[i],313,y+13,15,YELLOW,2)
+  label(c.WHY[i],57,y+34,13,DIM)
+  label("%d / %d"%[value,c.NEED[i]],313,y+34,13,MINT,2)
+  bar(57,y+43,256,11,float(value)/c.NEED[i],MINT)
+  n+=1
+  if n==3:break
+ if n==0:label("Все испытания пройдены!",57,333,17,MINT)
+ label("Рекорд Бездны   %d"%c.stats.get("wave",0),183,566,16,PAPER,1,5)
+ for i in range(4):
+  var y=234+i*81
+  var w=362 if i==0 else 334
+  button(["page_setup","page_talents","page_mastery","page_tasks"][i],["ИГРАТЬ","КУЗНИЦА","МАСТЕРСТВО","ИСПЫТАНИЯ"][i],640-w*.5,y,w,59,i==0,true,31 if i==0 else 24)
+ label("ПОБЕДЫ  %d     /     РЕКОРД  УР. %d"%[c.stats.wins,c.stats.best],640,569,16,PAPER,1,5)
+ label(NAMES[id],1040,580,31,accent,1,7)
+ label("МАСТЕРСТВО   %d / 10"%c.rank_of(c.heroes[id]),1040,603,14,PAPER,1,4)
+ box(0,627,1280,93,Color("101025cb"))
+ box(0,627,1280,3,Color("100d23"))
+ button("page_settings","НАСТРОЙКИ",35,649,189,43,false,true,17)
+ button("menu","КЛАВИШИ",243,649,154,43,false,true,16)
+ for i in range(7):
+  var x=445+i*83
+  var selected=i==id
+  var y=632 if selected else 641
+  var rect=Rect2(x,y,64,61)
+  var hover=rect.has_point(get_local_mouse_position())
+  var hue=Color(HUES[i])
+  frame(x,y,64,61,hue.darkened(.55 if selected or hover else .79),YELLOW if selected else hue.darkened(.3))
+  icon(faces[i],x+4,y+1,56)
+  clicks.append([rect,"hero"+str(i)])
+ button("leave","ВЫХОД",1091,649,154,43,false,true,17)
 

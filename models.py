@@ -246,7 +246,9 @@ def build(i):
  for j in [-1,1]:
   x=j*w*.303
   bone('legL' if j<0 else 'legR',x,leg,0)
-  B(ink,x,leg*.621,0,w*.426,leg*.816,.35,n=6,top=1.11,base=.72)
+  B(ink,x,leg*.758,0,w*.426,leg*.596,.35,n=6,top=1.11,base=.81)
+  bone('shinL' if j<0 else 'shinR',x,leg*.509,0)
+  B(ink,x,leg*.41,0,w*.359,leg*.337,.311,n=6)
   loft([night,br if i!=4 else 'cee0ff',d,gold if i==1 else c],x,0,[(.006,w*.48,.539,0,.088),(.103,w*.529,.569,0,.095),(.248,w*.505,.561,0,.08),(.363,w*.45,.391),(.425,w*.505,.422)],6)
   B(d,x,leg*.465,.17,w*.324,.246,.138,n=6)
   B(gold if i in [1,5] else c,x,leg*.497,.246,w*.245,.078,.065)
@@ -301,7 +303,9 @@ def voxel():
   B(gold,j*.21,1.44,.36,.127,.123,.04)
   x=j*.224
   bone('legL' if j<0 else 'legR',x,1,0)
-  B(deep,x,.66,0,.403,.786,.44)
+  B(deep,x,.77,0,.403,.58,.44)
+  bone('shinL' if j<0 else 'shinR',x,.52,0)
+  B(deep,x,.403,0,.387,.297,.425)
   B(ink,x,.22,.059,.423,.401,.584)
   B(copper,x,.345,.057,.435,.086,.612)
   B(jade,x,.535,.224,.291,.178,.061)

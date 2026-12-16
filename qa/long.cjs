@@ -1,6 +1,6 @@
 const {Room}=require('../native-server/game')
 for(let map=0;map<4;map++){
- const r=new Room();r.map=map;r.long=true;r.version=5
+ const r=new Room();r.map=map;r.long=true;r.version=6
  for(let i=0;i<4;i++)r.add('p'+i,[0,1,2,6][i],i*2)
  for(const p of r.players)r.profile(p,Array(11).fill(2));r.start()
  for(let i=0;i<30*1300&&r.phase==='play';i++){
@@ -13,7 +13,7 @@ for(let map=0;map<4;map++){
   r.step();r.fx=[]
   if(!Number.isFinite(r.players[0].x))throw Error('bad position')
  }
- console.log({map,time:r.time,phase:r.phase,talents:r.talents,gear:r.players[0].loadout.map(w=>[w.id,w.rank]),level:r.level,combo:r.players.map(p=>p.combo),ko:r.players.map(p=>p.ko)})
+ console.log({map,time:r.time,phase:r.phase,talents:r.talents,gear:r.players[0].loadout.map(w=>[w.id,w.rank]),reactions:r.reactions,flights:r.players.map(p=>p.flights),level:r.level,combo:r.players.map(p=>p.combo),ko:r.players.map(p=>p.ko)})
 }
 
 

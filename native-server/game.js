@@ -20,13 +20,14 @@ function lineDist(e,a,b){
 function reset(p,i){
  Object.assign(p,{x:(i%2-.5)*3,z:Math.floor(i/2)*3,y:0,vy:0,dx:0,dz:-1,hp:100,max:100,
   guard:1.5,cd:0,dash:0,boost:0,ping:0,attack:0,blink:0,help:0,ko:0,saves:0,combo:0,
-  vx:0,vz:0,velocity:0,slope:0,gold:0,items:[0,0,0,0,0,0],hops:0,landed:0,dive:0,slamCD:0,spring:0,shopHeld:false,pulse:0,aim:false,ax:0,ay:0,az:-1,wall:0,grip:1.22,kick:0,nx:0,nz:0,air:false,loadout:[{id:p.starter,rank:1,wait:0}],queue:[],assists:0,slide:0,skid:0,rerolls:2,damage:0,launch:0,jumps:0,speed:0,relics:0,picks:[],mods:Array(9).fill(0),keys:{x:0,z:0,buttons:0},press:0})
+  jumpBuffer:0,edge:0,tailwind:0,flights:0,vx:0,vz:0,velocity:0,slope:0,gold:0,items:[0,0,0,0,0,0],hops:0,landed:0,dive:0,slamCD:0,spring:0,shopHeld:false,pulse:0,aim:false,ax:0,ay:0,az:-1,wall:0,grip:1.22,kick:0,nx:0,nz:0,air:false,loadout:[{id:p.starter,rank:1,wait:0}],queue:[],assists:0,slide:0,skid:0,rerolls:2,damage:0,launch:0,jumps:0,speed:0,relics:0,picks:[],mods:Array(9).fill(0),keys:{x:0,z:0,buttons:0},press:0})
 }
 class Room{
  constructor(){
   this.version=3;this.endless=false;this.long=false;this.tier=0;this.players=[];this.seq=0;this.map=0;this.lobby()
  }
  lobby(){
+  this.wakes=[];this.gates=[];this.reactions=0;this.duets=0;this.lastSlam=null;this.mixTimes={}
   this.chain=[];this.window=0;this.bonds=0;this.nextBoss=300;this.cleared=0;this.nextElite=60;this.talents=[0,0,0];this.teamGoal=100;this.energy=0;this.ballot=0;this.votes={};this.sites=[];this.radius=this.map===3?170:150+this.map*30;this.time=0;this.phase='lobby';this.enemies=[];this.links=[];this.gems=[];this.fx=[];this.hazards=[]
   this.xp=0;this.level=1;this.goal=12;this.spawn=0;this.boss=false;this.players.forEach(reset)
  }
@@ -55,6 +56,11 @@ class Room{
   if(this.version>=5)for(let i=0;i<18;i++){
    const a=i*2.4-.83,r=i===0?12:i<6?26+i*3:(.3+.6*i/18)*this.radius
    this.sites.push({type:3,item:i%6,x:round(r*Math.sin(a)),z:round(-r*Math.cos(a)),progress:0,done:false})
+  }
+  if(this.version>=6)for(let i=0;i<20;i++){
+   const a=(i%5)*Math.PI*.4+.24*Math.floor(i/5),rad=12+Math.floor(i/5)*32
+   const x=round(rad*Math.sin(a)),z=round(-rad*Math.cos(a))
+   this.gates.push({x,z,h:this.floor(x,z)+3.4,until:0,seen:[]})
   }
   for(let i=0;i<6+this.size*2;i++)this.summon(0,11+Math.random()*9)
  }
@@ -118,8 +124,71 @@ class Room{
   this.fx.push(['talent',i,this.talents[i]])
   this.ballot=0;this.votes={};this.energy=0;this.teamGoal+=35+20*(this.size-1)
  }
- mark(p,e){
+ // Element order: flame, wind, frost, storm. Four families, six pairs.
+ recipe(a,b){
+  return [[-1,0,1,2],[0,-1,3,4],[1,3,-1,5],[2,4,5,-1]][a%4][b%4]
+ }
+ reaction(p,q,e,id){
+  const key=Math.min(p.id,q.id)+'/'+Math.max(p.id,q.id)
+  if(this.time<(this.mixTimes[key]||0))return
+  this.mixTimes[key]=this.time+2.2
+  this.reactions++;this.charge(5)
+  this.fx.push(['mix',id,round(e.x),round(e.z),p.id,q.id])
+  const targets=this.enemies.filter(v=>v.hp>0&&dist(e,v)<8)
+  const damage=1+Math.min(4,this.level*.038)
+  if(id===0)for(const v of targets)this.hit(v,34*damage,p)
+  if(id===1){
+   for(const v of targets)v.ice=Math.max(v.ice||0,1.6)
+   for(const hero of [p,q])hero.hp=Math.min(hero.max,hero.hp+7)
+  }
+  if(id===2)this.hit(e,99*damage,p)
+  if(id===3)for(const v of targets){
+   if(v.kind!==3&&!v.elite){v.x+=(e.x-v.x)*.66;v.z+=(e.z-v.z)*.66}
+   v.ice=Math.max(v.ice||0,1.15)
+  }
+  if(id===4)for(const hero of [p,q]){
+   hero.tailwind=Math.max(hero.tailwind,2)
+   hero.dash=Math.max(0,hero.dash-1.8);hero.cd=Math.max(0,hero.cd-1)
+  }
+  if(id===5){
+   for(const hero of [p,q])hero.guard=Math.max(hero.guard,1.25)
+   for(const v of targets.slice(0,5))this.hit(v,24*damage,p)
+  }
+ }
+ fly(p){
+  for(const g of this.gates){
+   if(g.until&&this.time>=g.until){g.until=0;g.seen=[]}
+   if(!p.air||Math.abs(p.y-g.h)>1.95||dist(g,p)>2.45||g.seen.includes(p.id))continue
+   const relay=g.seen.length&&this.time<g.until-14
+   if(!g.until)g.until=this.time+18
+   g.seen.push(p.id);p.gold+=relay?15:7;p.flights++
+   p.tailwind=2.6;p.jumps=1;p.dash=0
+   this.charge(relay?12:4)
+   this.fx.push(['gate',p.id,relay?15:7])
+  }
+ }
+ afterSlam(p){
+  const old=this.lastSlam
+  if(old&&old.id!==p.id&&this.time-old.time<=1.3&&dist(old,p)<=16){
+   const q=this.players.find(v=>v.id===old.id&&alive(v))
+   if(q){
+    this.duets++;this.lastSlam=null;this.charge(18)
+    for(const v of [p,q]){v.guard=Math.max(1.6,v.guard);v.slamCD=0}
+    for(const e of this.enemies)if(lineDist(e,old,p)<10)this.hit(e,160+3*this.level,p)
+    this.fx.push(['duet',old.x,old.z,p.x,p.z]);return
+   }
+  }
+  this.lastSlam={x:p.x,z:p.z,time:this.time,id:p.id}
+ }
+ mark(p,e,k){
   if(e.hp<=0)return
+  if(this.version>=6&&k!==undefined){
+   if(e.lastHero&&e.lastHero!==p.id&&this.time-e.touched<1.4&&e.element!==undefined){
+    const q=this.players.find(v=>v.id===e.lastHero&&alive(v)),id=this.recipe(k,e.element)
+    if(q&&id!==-1)this.reaction(p,q,e,id)
+   }
+   e.element=k
+  }
   if(e.lastHero&&e.lastHero!==p.id&&this.time-e.touched<1.4&&this.time>=(e.nextBurst||0)){
    e.nextBurst=this.time+2.5
    this.charge(5)
@@ -137,7 +206,7 @@ class Room{
   w.wait=[1.45,1.73,2.9,2.05,2.14,1.44,3.1,2.4][k]/(1+.12*(r-1)+.06*this.talents[2]+.057*p.mods[1])
   const head=list[0],scale=(1+.32*(r-1))*(1+(k===p.starter?.025*(p.build?.[10]||0):0))
   const show=(a,b,rad)=>this.fx.push(['cast',p.id,k,r,round(a.x),round(a.z),round(b.x),round(b.z),round(rad)])
-  const strike=(v,n)=>{this.mark(p,v);this.hit(v,n*scale,p)}
+  const strike=(v,n)=>{this.mark(p,v,k);this.hit(v,n*scale,p)}
   if(k===0){
    for(const v of (aw?[head,list[list.length-1]]:[head])){
     const rad=3.5+r*.55;show(p,v,rad)
@@ -259,6 +328,7 @@ class Room{
  rush(p){
   p.dash=3.2/(1+.15*p.mods[4]+.1*this.talents[2]);p.boost=.19;p.speed=5;p.guard=Math.max(p.guard,.38)
   p.rx=p.dx;p.rz=p.dz
+  if(this.version>=6)this.wakes.push({id:p.id,x:p.x,z:p.z,y:p.y,dx:p.dx,dz:p.dz,until:this.time+1.25,used:[]})
   const link=this.links.find(l=>l.b===p.id)
   if(link){
    const a=this.players.find(q=>q.id===link.a)
@@ -422,13 +492,23 @@ class Room{
    p.vz+=(gravity*gz-w*drag+u*turn)*dt
   }else{
    p.slide=0
-   const target=10+1.1*p.mods[3]+p.speed+(p.launch?11:0)
+   const target=10+(p.tailwind?5:0)+1.1*p.mods[3]+p.speed+(p.launch?11:0)
    const airborne=p.air||p.vy>0
+   if(this.version>=6&&airborne&&v>6){
+    // Rotate velocity instead of braking on a sideways input.
+    const dot=x*u+z*w
+    const turn=Math.max(-1,Math.min(1,(z*u-x*w)*1.45))*dt*2.65
+    const drag=d<.01?.85:dot<-.45?33:0
+    const next=Math.max(0,v+dt*(dot>0?Math.min(24,Math.max(0,target-v)*7):0)-dt*drag)
+    p.vx=(u*Math.cos(turn)-w*Math.sin(turn))*next
+    p.vz=(u*Math.sin(turn)+w*Math.cos(turn))*next
+   }else{
    const keep=airborne&&v>target&&x*u+z*w>.35
    const speed=keep?v:target
    const dx=x*speed-p.vx,dz=z*speed-p.vz
    const scale=Math.min(1,dt*(airborne?(d?24:3):56)/(Math.hypot(dx,dz)||1))
    p.vx+=dx*scale;p.vz+=dz*scale
+   }
   }
   if(p.boost){p.vx=p.rx*32;p.vz=p.rz*32}
   if(p.kick){p.vx=p.nx*22+x*5;p.vz=p.nz*22+z*5}
@@ -441,7 +521,7 @@ class Room{
  }
  move(p){
   for(const k of ['dash','guard','boost','cd','ping','blink','attack'])p[k]=Math.max(0,p[k]-dt)
-  const buttons=p.press;p.press=0
+  let buttons=p.press;p.press=0
   if((buttons&16)&&!p.ping){p.ping=4;this.fx.push(['ping',p.id])}
   if(!alive(p))return
   let {x,z}=p.keys,d=Math.hypot(x,z)
@@ -449,6 +529,23 @@ class Room{
   if((buttons&1)&&!p.dash)this.rush(p)
   p.kick=Math.max(0,p.kick-dt)
   const wasAir=p.air
+  if(this.version>=6){
+   p.tailwind=Math.max(0,p.tailwind-dt)
+   this.wakes=this.wakes.filter(w=>w.until>this.time)
+   for(const w of this.wakes){
+    if(w.id===p.id||w.used.includes(p.id)||Math.abs(p.y-w.y)>3)continue
+    if(lineDist(p,w,{x:w.x+w.dx*6,z:w.z+w.dz*6})>2.1)continue
+    w.used.push(p.id);p.tailwind=2.4;p.dash=Math.max(0,p.dash-1)
+    this.fx.push(['wake',p.id,w.id])
+   }
+   p.jumpBuffer=Math.max(0,p.jumpBuffer-dt)
+   if((buttons&2)&&p.air&&!p.wall&&p.vy<0&&p.y-this.floor(p.x,p.z)<1.15){
+    p.jumpBuffer=.16;buttons&=~2
+   }
+   if(!p.air&&p.jumpBuffer>0){buttons|=2;p.jumpBuffer=0}
+   if(p.air&&!p.jumps&&p.edge<=0)p.jumps=1
+   p.edge=Math.max(0,p.edge-dt)
+  }
   p.spring=Math.max(0,p.spring-dt);p.slamCD=Math.max(0,p.slamCD-dt);p.landed=Math.max(0,p.landed-dt)
   if(this.version>=5&&p.air&&(buttons&32)&&!p.slamCD&&!p.dive&&p.y-this.floor(p.x,p.z)>1.6){
    p.dive=p.y-this.floor(p.x,p.z);p.slamCD=3.25;p.vy=-38;p.kick=0;p.boost=0
@@ -479,6 +576,10 @@ class Room{
   this.traverse(p,p.kick?mx*.36+p.nx*dt*22:mx,p.kick?mz*.36+p.nz*dt*22:mz)
   }
   if(this.version>=5){
+   if(this.version>=6){
+    if(!wasAir&&p.air&&!p.jumps)p.edge=.12
+    this.fly(p)
+   }
    if(wasAir&&!p.air){
     p.landed=.27
     if(p.dive){
@@ -489,6 +590,7 @@ class Room{
      }
      p.guard=Math.max(.46,p.guard);p.dive=0
      for(const q of this.players)if(q!==p&&alive(q)&&dist(q,p)<range)q.spring=2.7
+     if(this.version>=6)this.afterSlam(p)
      this.fx.push(['slam',p.id,round(p.x),round(p.z),round(range)])
     }
    }
@@ -642,7 +744,7 @@ class Room{
   if(this.phase==='play'&&!this.players.some(p=>p.hp>0))this.phase='lost'
  }
  snapshot(){
-  return {t:'state',endless:this.endless,modifier:this.modifier(),maxRank:this.maxRank(),chain:this.chain,window:round(this.window),bonds:this.bonds,long:this.long,tier:this.tier,nextBoss:this.nextBoss,cleared:this.cleared,talents:this.talents,energy:this.energy,teamGoal:this.teamGoal,ballot:round(this.ballot),counts:this.tally(),map:this.map,radius:this.radius,sites:this.sites.map(s=>[s.type,s.x,s.z,round(s.progress||0),s.done,s.item??0]),phase:this.phase,time:round(this.time),host:this.host,level:this.level,xp:this.xp,goal:this.goal,
+  return {t:'state',reactions:this.reactions,duets:this.duets,gates:this.gates.map(g=>[g.x,g.z,g.h,g.seen,round(Math.max(0,g.until-this.time-14))]),endless:this.endless,modifier:this.modifier(),maxRank:this.maxRank(),chain:this.chain,window:round(this.window),bonds:this.bonds,long:this.long,tier:this.tier,nextBoss:this.nextBoss,cleared:this.cleared,talents:this.talents,energy:this.energy,teamGoal:this.teamGoal,ballot:round(this.ballot),counts:this.tally(),map:this.map,radius:this.radius,sites:this.sites.map(s=>[s.type,s.x,s.z,round(s.progress||0),s.done,s.item??0]),phase:this.phase,time:round(this.time),host:this.host,level:this.level,xp:this.xp,goal:this.goal,
    paused:this.phase==='play'&&!this.players.some(alive),
    players:this.players.map(({keys,press,picks,mods,queue,loadout,build,...p})=>({...p,gear:loadout.map(w=>[w.id,w.rank]),vote:this.votes[p.id]??-1,offer:picks[0]||[],pending:picks.length,
     target:alive(p)?this.candidate(p)?.id:0,moving:!!(keys.x||keys.z)})),
